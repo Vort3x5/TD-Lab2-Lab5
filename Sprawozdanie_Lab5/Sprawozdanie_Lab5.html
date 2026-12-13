@@ -104,7 +104,7 @@ zsumowane, a okno jest jeszcze na tyle długie, że daje rozsądną rozdzielczo�
 <h3>2.3. Wpływ sygnału pomiarowego: MLS i LogChirp</h3>
 <p>Pomiary MLS i LogChirp wykonane w tych samych warunkach dają praktycznie identyczny kształt charakterystyki (rys. 4).
 W paśmie 500&nbsp;Hz – 10&nbsp;kHz różnica między nimi jest prawie stała: LogChirp leży wyżej o ok. 2,95–2,98&nbsp;dB
-(rozrzut 0,03–0,05&nbsp;dB), niezależnie od odległości i od poziomu (70 i 80&nbsp;dB). Po przesunięciu krzywej LogChirp o 3&nbsp;dB
+(odchylenie standardowe różnicy niewygładzonych charakterystyk w tym paśmie wynosi 0,04–0,07&nbsp;dB), niezależnie od odległości i od poziomu (70 i 80&nbsp;dB). Po przesunięciu krzywej LogChirp o 3&nbsp;dB
 obie się pokrywają. To wygląda na różnicę skalowania poziomu w CLIO między typami bodźca, a nie na właściwość
 głośnika. Wartość 3&nbsp;dB odpowiada 20&nbsp;log√2, czyli stosunkowi
 wartości szczytowej do skutecznej sinusoidy, więc możliwe, że program inaczej odnosi poziom do wartości
@@ -127,7 +127,7 @@ To filtr grzebieniowy, który powstaje z nałożenia fali bezpośredniej i opó�
 Gdy okno jest za krótkie (1,5&nbsp;ms), odbić nie ma, ale rozdzielczość spada do ok. 650&nbsp;Hz i charakterystyka poniżej
 1–2&nbsp;kHz jest mocno wygładzona: znika np. spadek przy 2&nbsp;kHz. Powyżej ok. 5&nbsp;kHz wszystkie trzy okna dają prawie
 ten sam wynik, bo tam odbicia mają małą energię w porównaniu z falą bezpośrednią. Okno trzeba więc dobrać możliwie
-długie, ale kończące się przed pierwszym odbiciem.</p>
+długie, ale kończące się przed pierwszym silnym odbiciem od podłogi lub ścian.</p>
 
 <figure><img src="figury/jbl_okno.png" alt="Wpływ okna"/>
 <figcaption>Rys. 5. Wpływ długości okna czasowego na charakterystykę (MLS, 100 cm, 80 dB SPL)</figcaption></figure>

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Analiza wyników Lab 5 TD (wersja zdalna) – CLIO MLS/LogChirp + T&S."""
 from __future__ import annotations
 
+import json
 import struct
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -10,649 +11,417 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from scipy.signal import butter, filtfilt
+from scipy.optimize import least_squares
+from scipy.signal import butter, sosfilt
 
-ROOT = Path("/home/vortex/Mvsc/TD")
-DATA = Path("/tmp/lab5wyniki/TD Lab 5 zdalne")
+ROOT = Path(__file__).resolve().parents[1]
+DATA = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/tmp/lab5wyniki/TD Lab 5 zdalne")
 OUT = ROOT / "Sprawozdanie_Lab5"
 FIG = OUT / "figury"
 FIG.mkdir(parents=True, exist_ok=True)
 
-# Mapowanie wg TD_lab_5_zdalnie_wyniki.pdf
+plt.rcParams.update({"font.size": 10, "axes.grid": True, "grid.alpha": 0.3})
+
 SPEAKER_FILES = {
-    100: {"dist_cm": 50, "level": 80, "method": "MLS"},
-    200: {"dist_cm": 50, "level": 80, "method": "LogChirp"},
-    300: {"dist_cm": 50, "level": 70, "method": "MLS"},
-    400: {"dist_cm": 50, "level": 70, "method": "LogChirp"},
-    500: {"dist_cm": 100, "level": 80, "method": "MLS"},
-    600: {"dist_cm": 100, "level": 80, "method": "LogChirp"},
-    700: {"dist_cm": 100, "level": 70, "method": "MLS"},
-    800: {"dist_cm": 100, "level": 70, "method": "LogChirp"},
-    900: {"dist_cm": 150, "level": 80, "method": "MLS"},
-    1000: {"dist_cm": 150, "level": 80, "method": "LogChirp"},
-    1100: {"dist_cm": 150, "level": 70, "method": "MLS"},
-    1200: {"dist_cm": 150, "level": 70, "method": "LogChirp"},
+    100: (50, 80, "MLS"),
+    200: (50, 80, "LogChirp"),
+    300: (50, 70, "MLS"),
+    400: (50, 70, "LogChirp"),
+    500: (100, 80, "MLS"),
+    600: (100, 80, "LogChirp"),
+    700: (100, 70, "MLS"),
+    800: (100, 70, "LogChirp"),
+    900: (150, 80, "MLS"),
+    1000: (150, 80, "LogChirp"),
+    1100: (150, 70, "MLS"),
+    1200: (150, 70, "LogChirp"),
 }
 RT_FILES = {1300: 60, 1400: 70, 1500: 80, 1600: 90}
+BANDS = np.array([125, 250, 500, 1000, 2000, 4000, 8000], dtype=float)
 
-# Dane katalogowe
-CAT_GDS = dict(name="STX GDS-17-80-4-SE", Fs=87.85, Fs_m=60.06, M_add=10.0, Re=3.0, Qms=3.972, Qes=0.894, Qts=0.730, Vas=8.65, Mms=8.78, Zmax=16.34, SPL=90.19)
-CAT_GDN = dict(name="STX GDN-25-100-8-SC", Fs=25.39, Fs_m=21.62, M_add=20.0, Re=6.6, Qms=1.359, Qes=0.545, Qts=0.389, Vas=92.61, Mms=52.85, Zmax=23.07, SPL=86.47)
-JBL = dict(name="JBL 4208", fr="60 Hz – 20 kHz (±2 dB)", fr10="38 Hz – 21 kHz (−10 dB)", sens="89 dB SPL / 1 W / 1 m", Z="8 Ω", xo="2.6 kHz")
+CAT = {
+    "GDS": dict(Fs=87.85, Re=3.0, Qms=3.97, Qes=0.894, Qts=0.730, Mms=8.78, Cms=0.374, BL=4.03, Vas=8.65, Sd=0.0129),
+    "GDN": dict(Fs=25.39, Re=6.6, Qms=1.36, Qes=0.545, Qts=0.389, Mms=52.85, Cms=0.744, BL=10.11, Vas=92.6, Sd=0.0299),
+}
 
 
 def read_mls(path: Path):
-    with path.open("rb") as f:
-        data = f.read()
-    rel = struct.unpack_from("<I", data, 28)[0]
-    if rel < 627:
-        raise ValueError(f"Niezgodny RelBackComp={rel} w {path}")
-    timew = data[797]
-    twb, twe, mls_size = struct.unpack_from("<III", data, 800)
-    scale = data[815]
-    fs = struct.unpack_from("<I", data, 816)[0]
-    stim = data[833]
+    data = path.read_bytes()
+    n, fs = struct.unpack_from("<I", data, 808)[0], struct.unpack_from("<I", data, 816)[0]
     off = 956
-    n = mls_size
     pre = np.frombuffer(data, dtype="<f4", count=n, offset=off)
-    off += 4 * n
-    pim = np.frombuffer(data, dtype="<f4", count=n, offset=off)
-    off += 4 * n
-    xre = np.frombuffer(data, dtype="<f4", count=n, offset=off)
-    off += 4 * n
-    xim = np.frombuffer(data, dtype="<f4", count=n, offset=off)
-    ir = pre + 1j * pim
-    fr = xre + 1j * xim
-    freqs = np.arange(n) * fs / n
-    t = np.arange(n) / fs
-    return dict(fs=fs, size=n, timew=timew, twb=twb, twe=twe, scale=scale, stim=stim, ir=ir, fr=fr, freqs=freqs, t=t)
+    return fs, pre.astype(np.float64)
 
 
 def read_sini(path: Path):
     data = path.read_bytes()
     num = struct.unpack_from("<I", data, 956)[0]
-    off = 960
-    freqs = np.empty(num)
-    za = np.empty(num, dtype=complex)
-    for i in range(num):
-        freq, are, aim, bre, bim = struct.unpack_from("<5f", data, off)
-        off += 20
-        freqs[i] = freq
-        za[i] = are + 1j * aim
-    return freqs, za
+    rec = np.frombuffer(data, dtype="<f4", count=5 * num, offset=960).reshape(num, 5).astype(np.float64)
+    return rec[:, 0], rec[:, 1] + 1j * rec[:, 2]
 
 
-def mag_db_spl(fr, freqs, fmin=80, fmax=10000):
-    """Poziom w dB SPL z odpowiedzi zespolonej w Pa (scale=3)."""
-    mag = np.abs(fr)
-    # unikaj DC
-    db = 20 * np.log10(np.maximum(mag, 1e-12) / 20e-6)
-    mask = (freqs >= fmin) & (freqs <= fmax) & (freqs > 0) & (freqs < freqs[-1] / 2)
-    return freqs[mask], db[mask]
+def spl(x):
+    return 20 * np.log10(np.maximum(np.abs(x), 1e-12) / 20e-6)
 
 
-def smooth_third_oct(freqs, db, n_per_oct=3):
-    """Proste wygładzenie logarytmiczne (~1/n oktawy)."""
-    if len(freqs) < 10:
-        return freqs, db
-    logf = np.log10(freqs)
-    # szerokość okna w dekadach: 1/(n*log2(10)) ≈ 0.1 dla 1/3 okt
-    half = 0.5 / (n_per_oct * np.log2(10))
+def smooth_oct(f, db, frac=6):
+    lf = np.log2(np.maximum(f, 1e-9))
+    half = 0.5 / frac
+    p = 10 ** (db / 10)
     out = np.empty_like(db)
-    for i, lf in enumerate(logf):
-        m = (logf >= lf - half) & (logf <= lf + half)
-        out[i] = db[m].mean()
-    return freqs, out
-
-
-def octave_bands():
-    centers = np.array([125, 250, 500, 1000, 2000, 4000, 8000], dtype=float)
-    return centers, centers / np.sqrt(2), centers * np.sqrt(2)
-
-
-def schroeder_edc(ir_real, fs):
-    """Krzywa zaniku energii (Schroeder) z IR."""
-    x = np.asarray(ir_real, dtype=np.float64)
-    peak = np.max(np.abs(x)) + 1e-30
-    x = x / peak
-    e = x * x
-    edc = np.cumsum(e[::-1])[::-1]
-    edc = np.maximum(edc, 1e-30)
-    edc_db = 10 * np.log10(edc / edc.max())
-    t = np.arange(len(edc_db)) / fs
-    return t, edc_db
-
-
-def rt_from_edc(t, edc_db, dyn_start=-5, dyn_end=-25):
-    """RT20 z dopasowania liniowego między dyn_start i dyn_end (domyślnie −5…−25 → RT20)."""
-    m = (edc_db <= dyn_start) & (edc_db >= dyn_end)
-    if m.sum() < 10:
-        return np.nan, np.nan, np.nan
-    tt, yy = t[m], edc_db[m]
-    coef = np.polyfit(tt, yy, 1)
-    slope = coef[0]  # dB/s
-    if slope >= -1e-6:
-        return np.nan, slope, np.nan
-    # Ekstrapolacja spadku do 60 dB (dla RT20/RT30 z odpowiedniego odcinka)
-    rt = -60.0 / slope
-    # jakość dopasowania
-    yhat = np.polyval(coef, tt)
-    ss_res = ((yy - yhat) ** 2).sum()
-    ss_tot = ((yy - yy.mean()) ** 2).sum() + 1e-30
-    r2 = 1 - ss_res / ss_tot
-    return rt, slope, r2
-
-
-def bandpass(x, fs, flo, fhi, order=4):
-    ny = fs / 2
-    lo = max(flo / ny, 1e-5)
-    hi = min(fhi / ny, 0.999)
-    if lo >= hi:
-        return x
-    b, a = butter(order, [lo, hi], btype="band")
-    return filtfilt(b, a, x)
-
-
-def clarity(ir, fs, early_ms):
-    """C50 / C80 [dB]."""
-    n = int(early_ms * 1e-3 * fs)
-    x = np.asarray(ir, dtype=np.float64)
-    peak = np.max(np.abs(x)) + 1e-30
-    e = (x / peak) ** 2
-    if n >= len(e) - 1:
-        return np.nan
-    early = e[:n].sum()
-    late = e[n:].sum() + 1e-30
-    return 10 * np.log10(early / late)
-
-
-def approx_sti(c50_bands):
-    """Bardzo przybliżony wskaźnik STI na podstawie średniego C50 (orientacyjnie)."""
-    # Heurystyka: C50≈0 → STI~0.5; +10 dB → ~0.7; -10 → ~0.3 (ograniczone 0–1)
-    c = np.nanmean(c50_bands)
-    if np.isnan(c):
-        return np.nan
-    sti = 0.5 + 0.02 * c
-    return float(np.clip(sti, 0.0, 1.0))
-
-
-def ts_params(freqs, z, mass_added=None):
-    """Parametry T&S z charakterystyki |Z| (metoda klasyczna + opcjonalnie delta masy)."""
-    mag = np.abs(z)
-    # Re: minimum w paśmie powyżej rezonansu (typowo 2–4×Fs) lub okolice min powyżej 100 Hz dla mid
-    # Najpierw znajdź Fs jako max |Z| w 15–400 Hz
-    mask = (freqs >= 15) & (freqs <= 400)
-    i_fs = np.where(mask)[0][np.argmax(mag[mask])]
-    Fs = float(freqs[i_fs])
-    Zmax = float(mag[i_fs])
-    # Re – minimum |Z| powyżej Fs (do ~5 Fs) lub globalne min w 100–1000 dla wooferów
-    mask_re = (freqs > Fs * 1.5) & (freqs < min(Fs * 8, 2000))
-    if mask_re.sum() < 3:
-        mask_re = (freqs > 100) & (freqs < 1000)
-    Re = float(mag[mask_re].min()) if mask_re.any() else float(mag.min())
-    # f1, f2: |Z| = sqrt(Re*Zmax)
-    Z12 = np.sqrt(Re * Zmax)
-    # szukaj przecięć wokół Fs
-    left = (freqs < Fs) & (freqs > 10)
-    right = (freqs > Fs) & (freqs < Fs * 4)
-    def crossing(side_mask):
-        idx = np.where(side_mask)[0]
-        if len(idx) < 2:
-            return np.nan
-        d = mag[idx] - Z12
-        # ostatnie przejście poniżej→powyżej po lewej / pierwsze po prawej
-        for k in range(len(d) - 1):
-            if d[k] <= 0 <= d[k + 1] or d[k] >= 0 >= d[k + 1]:
-                # interpolacja
-                f0, f1 = freqs[idx[k]], freqs[idx[k + 1]]
-                m0, m1 = mag[idx[k]], mag[idx[k + 1]]
-                if abs(m1 - m0) < 1e-12:
-                    return float(f0)
-                return float(f0 + (Z12 - m0) * (f1 - f0) / (m1 - m0))
-        # najbliższy punkt
-        return float(freqs[idx[np.argmin(np.abs(mag[idx] - Z12))]])
-
-    f1 = crossing(left)
-    f2 = crossing(right)
-    if np.isnan(f1) or np.isnan(f2) or f2 <= f1:
-        Qms = Qes = Qts = np.nan
-    else:
-        Qms = Fs * np.sqrt(Zmax / Re) / (f2 - f1)
-        Qes = Qms / (Zmax / Re - 1.0)
-        Qts = Qms * Qes / (Qms + Qes)
-
-    out = dict(Fs=Fs, Zmax=Zmax, Re=Re, f1=f1, f2=f2, Qms=Qms, Qes=Qes, Qts=Qts)
-    if mass_added is not None:
-        # wymaga drugiego pomiaru – tu tylko miejsce; liczone zewnętrznie
-        out["M_add"] = mass_added
+    for i, v in enumerate(lf):
+        m = np.abs(lf - v) <= half
+        out[i] = 10 * np.log10(p[m].mean())
     return out
 
 
-def mms_vas_from_delta(Fs, Fs2, M_add_g, Sd, Re=None):
-    """Mms, Cms, Vas z metody delta masy. M_add w gramach, Sd w m²."""
-    # Fs = 1/(2π sqrt(Cms Mms)); Fs' = 1/(2π sqrt(Cms (Mms+ΔM)))
-    # Mms = ΔM / ((Fs/Fs')^2 - 1)
-    ratio = (Fs / Fs2) ** 2
-    if ratio <= 1.01:
-        return dict(Mms=np.nan, Cms=np.nan, Vas=np.nan)
-    Mms = (M_add_g / 1000.0) / (ratio - 1.0)  # kg
-    Cms = 1.0 / ((2 * np.pi * Fs) ** 2 * Mms)  # m/N
-    rho, c = 1.18, 343.0
-    Vas = rho * c**2 * Sd**2 * Cms  # m³
-    return dict(Mms=Mms * 1000, Cms=Cms * 1000, Vas=Vas * 1000)  # g, mm/N, litry
+def gated_fr(ir, fs, t_start, t_end, nfft=65536):
+    a, b = int(round(t_start * fs)), int(round(t_end * fs))
+    w = np.zeros_like(ir)
+    w[a:b] = 1.0
+    taper = max(4, int(0.0003 * fs))
+    w[b - taper : b] *= np.hanning(2 * taper)[taper:]
+    w[a : a + taper // 2] *= np.hanning(taper)[: taper // 2]
+    fr = np.fft.rfft(ir * w, nfft)
+    f = np.fft.rfftfreq(nfft, 1 / fs)
+    return f, spl(fr)
 
 
-def plot_fr_compare(curves, title, path, xlim=(40, 16000), ylim=None):
-    fig, ax = plt.subplots(figsize=(9.5, 5))
-    for label, freqs, db in curves:
-        f, s = smooth_third_oct(freqs, db, n_per_oct=6)
-        ax.semilogx(f, s, label=label, lw=1.4)
-    ax.set_xlim(*xlim)
-    if ylim:
-        ax.set_ylim(*ylim)
-    ax.set_xlabel("Częstotliwość [Hz]")
-    ax.set_ylabel("Poziom [dB SPL]")
-    ax.set_title(title)
-    ax.grid(True, which="both", alpha=0.35)
-    ax.legend(fontsize=8)
+def floor_reflection_delay(dist_m, height_m=1.0, c=343.0):
+    return (np.hypot(dist_m, 2 * height_m) - dist_m) / c
+
+
+def octave_sos(fc, fs):
+    return butter(3, [fc / np.sqrt(2), fc * np.sqrt(2)], btype="band", fs=fs, output="sos")
+
+
+def onset_index(x):
+    e = x**2
+    return int(np.argmax(e >= e.max() * 10 ** (-20 / 10)))
+
+
+def lundeby(e, fs):
+    blk = max(1, int(0.01 * fs))
+    nb = len(e) // blk
+    eb = e[: nb * blk].reshape(nb, blk).mean(axis=1)
+    tb = (np.arange(nb) + 0.5) * blk / fs
+    ref = eb.max()
+    ldb = 10 * np.log10(np.maximum(eb, 1e-30) / ref)
+    noise = 10 * np.log10(e[int(0.9 * len(e)) :].mean() / ref)
+    cross = tb[-1]
+    i0 = int(np.argmax(ldb))
+    for _ in range(5):
+        m = np.arange(nb)
+        sel = (m > i0) & (ldb <= -5) & (ldb >= noise + 10) & (tb < cross)
+        if sel.sum() < 3:
+            break
+        k, c = np.polyfit(tb[sel], ldb[sel], 1)
+        if k >= 0:
+            break
+        new = (noise - c) / k
+        tail = e[int(min(new * 1.2, len(e) / fs * 0.95) * fs) :]
+        if len(tail) > blk:
+            noise = 10 * np.log10(tail.mean() / ref)
+        if abs(new - cross) < 0.005:
+            cross = new
+            break
+        cross = new
+    return min(cross, len(e) / fs), noise
+
+
+def schroeder(e, n_end):
+    x = e[:n_end]
+    edc = np.cumsum(x[::-1])[::-1]
+    return 10 * np.log10(np.maximum(edc, 1e-30) / edc[0])
+
+
+def decay_time(t, edc, lo, hi):
+    m = (edc <= lo) & (edc >= hi)
+    if m.sum() < 10:
+        return np.nan
+    k, _ = np.polyfit(t[m], edc[m], 1)
+    return -60.0 / k if k < 0 else np.nan
+
+
+STI_ALPHA = np.array([0.085, 0.127, 0.230, 0.233, 0.309, 0.224, 0.173])
+STI_BETA = np.array([0.085, 0.078, 0.065, 0.011, 0.047, 0.095])
+STI_FM = np.array([0.63, 0.8, 1.0, 1.25, 1.6, 2.0, 2.5, 3.15, 4.0, 5.0, 6.3, 8.0, 10.0, 12.5])
+
+
+def mti_band(e, fs):
+    t = np.arange(len(e)) / fs
+    m = np.abs(np.exp(-2j * np.pi * np.outer(STI_FM, t)) @ e) / e.sum()
+    m = np.clip(m, 1e-6, 1 - 1e-6)
+    snr = np.clip(10 * np.log10(m / (1 - m)), -15, 15)
+    return float(((snr + 15) / 30).mean())
+
+
+def room_analysis(ir, fs):
+    res = []
+    for fc in BANDS:
+        x = sosfilt(octave_sos(fc, fs), ir)
+        on = onset_index(x)
+        e = x[on:] ** 2
+        cross, noise = lundeby(e, fs)
+        n_end = int(cross * fs)
+        edc = schroeder(e, n_end)
+        t = np.arange(n_end) / fs
+        t20 = decay_time(t, edc, -5, -25) if noise <= -35 else np.nan
+        t30 = decay_time(t, edc, -5, -35) if noise <= -45 else np.nan
+        e_use = e[:n_end]
+        n50, n80 = int(0.05 * fs), int(0.08 * fs)
+        c50 = 10 * np.log10(e_use[:n50].sum() / e_use[n50:].sum())
+        c80 = 10 * np.log10(e_use[:n80].sum() / e_use[n80:].sum())
+        res.append(dict(fc=fc, noise=noise, t20=t20, t30=t30, c50=c50, c80=c80, mti=mti_band(e_use, fs), t=t, edc=edc))
+    mti = np.array([r["mti"] for r in res])
+    sti = float(np.sum(STI_ALPHA * mti) - np.sum(STI_BETA * np.sqrt(mti[:-1] * mti[1:])))
+    return res, sti
+
+
+def z_model(p, f):
+    re, le, res, fs0, qms = p
+    w = 2 * np.pi * f
+    return re + 1j * w * le * 1e-3 + res / (1 + 1j * qms * (f / fs0 - fs0 / f))
+
+
+def fit_ts(f, z):
+    mag = np.abs(z)
+    band = (f > 10) & (f < 400)
+    i = np.where(band)[0][np.argmax(mag[band])]
+    fs0, zmax = f[i], mag[i]
+    re0 = mag[f < 1000].min() * 0.95
+    p0 = [re0, 0.3, zmax - re0, fs0, 3.0]
+    sel = (f >= fs0 / 4) & (f <= fs0 * 5)
+    r = least_squares(
+        lambda p: np.concatenate([(z_model(p, f[sel]) - z[sel]).real, (z_model(p, f[sel]) - z[sel]).imag]),
+        p0,
+        bounds=([0.5, 0, 0.1, 5, 0.2], [20, 10, 100, 500, 30]),
+    )
+    re, le, res, fs_fit, qms = r.x
+    qes = qms * re / res
+    qts = qms * qes / (qms + qes)
+    rms = float(np.sqrt(np.mean(np.abs(z_model(r.x, f[sel]) - z[sel]) ** 2)))
+    return dict(Re=re, Le=le, Res=res, Fs=fs_fit, Zmax=re + res, Qms=qms, Qes=qes, Qts=qts, fit_rms=rms, f_peak=fs0, z_peak=zmax)
+
+
+def delta_mass(fs_free, fs_mass, dm_g, re, qes, sd):
+    mms = dm_g / ((fs_free / fs_mass) ** 2 - 1)
+    cms = 1 / ((2 * np.pi * fs_free) ** 2 * mms * 1e-3)
+    bl = np.sqrt(2 * np.pi * fs_free * mms * 1e-3 * re / qes)
+    vas = 1.18 * 343.0**2 * sd**2 * cms * 1e3
+    return dict(Mms=mms, Cms=cms * 1e3, BL=bl, Vas=vas)
+
+
+def save(fig, name):
     fig.tight_layout()
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-
-
-def plot_ir(t, ir, twb, twe, path, title, tmax=0.05):
-    fig, ax = plt.subplots(figsize=(9, 3.6))
-    m = t <= tmax
-    ax.plot(t[m] * 1000, np.real(ir[m]), lw=0.9)
-    ax.axvspan(t[twb] * 1000, t[min(twe, len(t) - 1)] * 1000, color="#90be6d", alpha=0.25, label="Okno czasowe w pliku")
-    ax.set_xlabel("Czas [ms]")
-    ax.set_ylabel("h(t)")
-    ax.set_title(title)
-    ax.legend(fontsize=8)
-    ax.grid(alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(path, dpi=140)
-    plt.close(fig)
-
-
-def plot_z(freqs, z, title, path, fs_mark=None):
-    fig, ax = plt.subplots(figsize=(8.5, 4.5))
-    ax.semilogx(freqs, np.abs(z), color="#1d3557", lw=1.5)
-    if fs_mark:
-        ax.axvline(fs_mark, color="#e63946", ls="--", label=f"Fs ≈ {fs_mark:.1f} Hz")
-        ax.legend()
-    ax.set_xlim(10, 10000)
-    ax.set_xlabel("Częstotliwość [Hz]")
-    ax.set_ylabel("|Z| [Ω]")
-    ax.set_title(title)
-    ax.grid(True, which="both", alpha=0.35)
-    fig.tight_layout()
-    fig.savefig(path, dpi=150)
+    fig.savefig(FIG / name, dpi=150)
     plt.close(fig)
 
 
 def main():
-    # --- Charakterystyki JBL ---
-    loaded = {}
-    for num, meta in SPEAKER_FILES.items():
-        p = DATA / f"TDLab5 {num}.mls"
-        loaded[num] = {**meta, **read_mls(p), "path": p}
+    for old in FIG.glob("*.png"):
+        old.unlink()
+    summary = {}
 
-    # Porównanie odległości – MLS 80 dB
-    curves = []
+    meas = {}
+    for num, (dist, lvl, meth) in SPEAKER_FILES.items():
+        fs, ir = read_mls(DATA / f"TDLab5 {num}.mls")
+        pk = int(np.argmax(np.abs(ir)))
+        meas[num] = dict(dist=dist, lvl=lvl, meth=meth, fs=fs, ir=ir, pk=pk, t_pk=pk / fs, t_ref=pk / fs + floor_reflection_delay(dist / 100))
+    summary["jbl_times"] = {n: dict(t_pk=round(m["t_pk"] * 1e3, 2), t_ref=round(m["t_ref"] * 1e3, 2)) for n, m in meas.items()}
+
+    def gate_for(m):
+        return m["t_pk"] - 0.001, m["t_ref"]
+
+    fig, axs = plt.subplots(3, 1, figsize=(9, 7), sharex=True)
+    for ax, num in zip(axs, (100, 500, 900)):
+        m = meas[num]
+        t = np.arange(len(m["ir"])) / m["fs"] * 1e3
+        sel = t < 15
+        ax.plot(t[sel], m["ir"][sel], lw=0.8, color="#1d3557")
+        a, b = gate_for(m)
+        ax.axvspan(a * 1e3, b * 1e3, color="#90be6d", alpha=0.3, label=f"okno {1e3 * (b - a):.1f} ms".replace(".", ","))
+        ax.axvline(m["t_ref"] * 1e3, color="#e63946", ls="--", lw=1, label=f"odbicie od podłogi ({m['t_ref'] * 1e3:.1f} ms)")
+        ax.set_ylabel("h(t) [Pa]")
+        ax.set_title(f"{m['dist']} cm (plik {num})", fontsize=9)
+        ax.legend(fontsize=8, loc="upper right")
+    axs[-1].set_xlabel("Czas [ms]")
+    save(fig, "jbl_ir.png")
+
+    gated = {}
+    for num, m in meas.items():
+        a, b = gate_for(m)
+        f, db = gated_fr(m["ir"], m["fs"], a, b)
+        gated[num] = (f, db, 1 / (b - a))
+    fband = lambda f: (f >= 100) & (f <= 20000)
+
+    f, db, flo = gated[500]
+    sm = smooth_oct(f, db, 6)
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    sel = fband(f)
+    ax.semilogx(f[sel], sm[sel], color="#1d3557", lw=1.5, label="pomiar MLS, 100 cm, 80 dB SPL (okno na falę bezpośrednią)")
+    ref_sel = (f >= 1000) & (f <= 2000)
+    ref = sm[ref_sel].mean()
+    ax.fill_between([60, 20000], ref - 2, ref + 2, color="#a8dadc", alpha=0.35, label="±2 dB wokół średniej 1–2 kHz")
+    ax.axvspan(100, flo, color="0.85", alpha=0.6, label=f"poniżej ~{flo:.0f} Hz okno za krótkie")
+    ax.axvline(2600, color="#e63946", ls=":", lw=1, label="podział 2,6 kHz (katalog)")
+    ax.set_xlim(100, 20000)
+    ax.set_ylim(ref - 20, ref + 12)
+    ax.set_xlabel("Częstotliwość [Hz]")
+    ax.set_ylabel("Poziom [dB SPL]")
+    ax.legend(fontsize=8, loc="lower left")
+    save(fig, "jbl_charakterystyka.png")
+    valid = (f >= max(flo, 300)) & (f <= 16000)
+    summary["jbl_flat"] = dict(f_low=round(flo), ref=round(ref, 1), min=round(sm[valid].min() - ref, 1), max=round(sm[valid].max() - ref, 1),
+                               f_min=round(float(f[valid][np.argmin(sm[valid])])), f_max=round(float(f[valid][np.argmax(sm[valid])])))
+
+    fig, axs = plt.subplots(2, 1, figsize=(9, 7.5), sharex=True)
+    colors = {50: "#1d3557", 100: "#e76f51", 150: "#2a9d8f"}
     for num in (100, 500, 900):
-        d = loaded[num]
-        f, db = mag_db_spl(d["fr"], d["freqs"])
-        curves.append((f"{d['dist_cm']} cm, MLS 80 dB", f, db))
-    plot_fr_compare(curves, "JBL 4208 – wpływ odległości mikrofonu (MLS, 80 dB SPL gen.)", FIG / "jbl_odleglosc.png")
+        m = meas[num]
+        full = np.fft.rfft(m["ir"], 65536)
+        ff = np.fft.rfftfreq(65536, 1 / m["fs"])
+        s = fband(ff)
+        axs[0].semilogx(ff[s], smooth_oct(ff, spl(full), 6)[s], color=colors[m["dist"]], lw=1.2, label=f"{m['dist']} cm")
+        f, db, flo = gated[num]
+        s = (f >= flo) & (f <= 20000)
+        axs[1].semilogx(f[s], smooth_oct(f, db, 6)[s], color=colors[m["dist"]], lw=1.2, label=f"{m['dist']} cm (okno {1e3 / flo:.1f} ms)".replace(".", ","))
+    axs[0].set_title("Bez okna (cała odpowiedź impulsowa)", fontsize=9)
+    axs[1].set_title("Z oknem obejmującym tylko falę bezpośrednią", fontsize=9)
+    for ax in axs:
+        ax.set_ylabel("Poziom [dB SPL]")
+        ax.legend(fontsize=8)
+        ax.set_xlim(100, 20000)
+        ax.set_ylim(60, 95)
+    axs[1].set_xlabel("Częstotliwość [Hz]")
+    save(fig, "jbl_odleglosc.png")
 
-    # MLS vs LogChirp przy 100 cm / 80 dB
-    curves = []
-    for num in (500, 600):
-        d = loaded[num]
-        f, db = mag_db_spl(d["fr"], d["freqs"])
-        curves.append((f"{d['method']}, {d['dist_cm']} cm, {d['level']} dB", f, db))
-    plot_fr_compare(curves, "JBL 4208 – MLS vs LogChirp (100 cm, 80 dB)", FIG / "jbl_mls_vs_chirp.png")
+    hf = {}
+    for num in (100, 500, 900):
+        f, db, _ = gated[num]
+        sm = smooth_oct(f, db, 3)
+        mid = sm[(f >= 1000) & (f <= 2000)].mean()
+        hf[meas[num]["dist"]] = round(float(sm[(f >= 8000) & (f <= 16000)].mean() - mid), 1)
+    summary["jbl_hf_tilt"] = hf
 
-    # Wpływ poziomu
-    curves = []
-    for num in (500, 700):
-        d = loaded[num]
-        f, db = mag_db_spl(d["fr"], d["freqs"])
-        curves.append((f"MLS {d['level']} dB, {d['dist_cm']} cm", f, db))
-    plot_fr_compare(curves, "JBL 4208 – wpływ poziomu sygnału (MLS, 100 cm)", FIG / "jbl_poziom.png")
+    fig, axs = plt.subplots(2, 1, figsize=(9, 7), sharex=True)
+    diffs = {}
+    for ax, (a, b, lvl) in zip(axs, ((500, 600, 80), (700, 800, 70))):
+        fa, da, flo = gated[a]
+        fb, dbb, _ = gated[b]
+        s = (fa >= flo) & (fa <= 20000)
+        sa, sb = smooth_oct(fa, da, 6), smooth_oct(fb, dbb, 6)
+        ax.semilogx(fa[s], sa[s], color="#1d3557", lw=1.2, label="MLS")
+        ax.semilogx(fb[s], sb[s], color="#e76f51", lw=1.2, label="LogChirp")
+        ax.semilogx(fb[s], sb[s] - 3, color="#e76f51", lw=0.8, ls="--", label="LogChirp − 3 dB")
+        ax.set_title(f"100 cm, {lvl} dB SPL", fontsize=9)
+        ax.set_ylabel("Poziom [dB SPL]")
+        ax.legend(fontsize=8)
+        ax.set_xlim(200, 20000)
+        band = (fa >= 500) & (fa <= 10000)
+        d = sb[band] - sa[band]
+        diffs[lvl] = dict(mean=round(float(d.mean()), 2), spread=round(float(np.std(d - d.mean())), 2))
+    axs[1].set_xlabel("Częstotliwość [Hz]")
+    save(fig, "jbl_mls_vs_chirp.png")
+    summary["mls_vs_chirp"] = diffs
 
-    # Okno czasowe / fala bezpośrednia – pokaż IR i FR z pełnego vs krótkiego okna
-    d = loaded[500]
-    ir = np.real(d["ir"])
-    fs = d["fs"]
-    peak = int(np.argmax(np.abs(ir[: int(0.02 * fs)])))
-    # krótkie okno ~5 ms po szczycie (wycinanie odbić)
-    w_start = max(0, peak - int(0.001 * fs))
-    w_end_short = min(len(ir), peak + int(0.005 * fs))
-    w_end_long = min(len(ir), peak + int(0.030 * fs))
-    win_short = np.zeros_like(ir)
-    win_long = np.zeros_like(ir)
-    # half-Hann po prawej
-    def apply_half_hann(start, end):
-        w = np.zeros_like(ir)
-        w[start:end] = 1.0
-        n_h = max(8, (end - start) // 3)
-        hann = np.hanning(2 * n_h)[n_h:]
-        w[end - len(hann) : end] *= hann
-        return w
+    lvl_diff = {}
+    for a, b in ((100, 300), (500, 700), (900, 1100), (200, 400), (600, 800), (1000, 1200)):
+        fa, da, flo = gated[a]
+        fb, dbb, _ = gated[b]
+        band = (fa >= 500) & (fa <= 10000)
+        lvl_diff[f"{a}-{b}"] = round(float((smooth_oct(fa, da, 6) - smooth_oct(fb, dbb, 6))[band].mean()), 2)
+    summary["level_diff_80_70"] = lvl_diff
 
-    ws = apply_half_hann(w_start, w_end_short)
-    wl = apply_half_hann(w_start, w_end_long)
-    Fr_s = np.fft.fft(ir * ws)
-    Fr_l = np.fft.fft(ir * wl)
-    freqs = d["freqs"]
-    fmask = (freqs > 40) & (freqs < 16000)
-    db_s = 20 * np.log10(np.maximum(np.abs(Fr_s[fmask]), 1e-12) / 20e-6)
-    db_l = 20 * np.log10(np.maximum(np.abs(Fr_l[fmask]), 1e-12) / 20e-6)
-    db_file = 20 * np.log10(np.maximum(np.abs(d["fr"][fmask]), 1e-12) / 20e-6)
-    plot_fr_compare(
-        [
-            ("Z pliku (okno CLIO)", freqs[fmask], db_file),
-            ("Krótkie okno ~5 ms (fala bezpośr.)", freqs[fmask], db_s),
-            ("Długie okno ~30 ms (+ odbicia)", freqs[fmask], db_l),
-        ],
-        "Wpływ okna czasowego na charakterystykę (MLS 100 cm / 80 dB)",
-        FIG / "jbl_okno.png",
-    )
-    plot_ir(d["t"], d["ir"], d["twb"], d["twe"], FIG / "jbl_ir.png", "Odpowiedź impulsowa – TDLab5 500.mls (100 cm)")
+    m = meas[500]
+    a, b = gate_for(m)
+    variants = [
+        (f"okno {1e3 * (b - a):.1f} ms (do odbicia od podłogi)".replace(".", ","), a, b, "#1d3557", 1.6),
+        ("okno 11 ms (z odbiciem od podłogi)", a, m["t_pk"] + 0.010, "#e76f51", 1.1),
+        ("okno 1,5 ms (za krótkie)", a, m["t_pk"] + 0.0005, "#2a9d8f", 1.1),
+    ]
+    fig, ax = plt.subplots(figsize=(9, 4.8))
+    for lab, t0, t1, c, lw in variants:
+        f, db = gated_fr(m["ir"], m["fs"], t0, t1)
+        s = fband(f)
+        ax.semilogx(f[s], smooth_oct(f, db, 12)[s], color=c, lw=lw, label=lab)
+    ax.set_xlim(100, 20000)
+    ax.set_ylim(55, 92)
+    ax.set_xlabel("Częstotliwość [Hz]")
+    ax.set_ylabel("Poziom [dB SPL]")
+    ax.legend(fontsize=8, loc="lower right")
+    save(fig, "jbl_okno.png")
 
-    # Średni poziom w paśmie 200–5 kHz do porównania z katalogiem
-    sens_rows = []
-    for num in sorted(SPEAKER_FILES):
-        d = loaded[num]
-        f, db = mag_db_spl(d["fr"], d["freqs"], 200, 5000)
-        sens_rows.append((num, d["method"], d["dist_cm"], d["level"], float(np.mean(db))))
-
-    # --- Pogłos ---
-    rt_summary = []
-    for num, level in RT_FILES.items():
-        d = read_mls(DATA / f"TDLab5 {num}.mls")
-        ir = np.real(d["ir"])
-        fs = d["fs"]
-        # SNR proxy: peak vs końcówka
-        noise = np.std(ir[-int(0.1 * fs) :]) + 1e-12
-        snr = 20 * np.log10((np.max(np.abs(ir)) + 1e-12) / noise)
-        centers, flo, fhi = octave_bands()
-        rt20s, rt30s, c50s, c80s = [], [], [], []
-        for lo, hi in zip(flo, fhi):
-            x = bandpass(ir, fs, lo, hi)
-            t, edc = schroeder_edc(x, fs)
-            rt20, _, r2_20 = rt_from_edc(t, edc, -5, -25)
-            rt30, _, r2_30 = rt_from_edc(t, edc, -5, -35)
-            # wiarygodność: dynamika EDC
-            dyn = edc.min()
-            if dyn > -25 or r2_20 < 0.9:
-                rt20 = np.nan
-            if dyn > -35 or r2_30 < 0.9:
-                rt30 = np.nan
-            rt20s.append(rt20)
-            rt30s.append(rt30)
-            c50s.append(clarity(x, fs, 50))
-            c80s.append(clarity(x, fs, 80))
-        sti = approx_sti(np.array(c50s))
-        rt_summary.append(
-            dict(
-                num=num,
-                level=level,
-                snr=snr,
-                rt20=np.nanmean(rt20s),
-                rt30=np.nanmean(rt30s),
-                c50=np.nanmean(c50s),
-                c80=np.nanmean(c80s),
-                sti=sti,
-                rt20_bands=rt20s,
-                centers=centers,
-                reliable=snr > 35 and np.isfinite(np.nanmean(rt20s)),
-            )
+    rt = {}
+    for num, lvl in RT_FILES.items():
+        fs, ir = read_mls(DATA / f"TDLab5 {num}.mls")
+        bands, sti = room_analysis(ir, fs)
+        rt[num] = dict(level=lvl, bands=bands, sti=sti)
+    summary["rt"] = {
+        n: dict(
+            level=v["level"],
+            sti=round(v["sti"], 3),
+            bands=[dict(fc=int(b["fc"]), noise=round(b["noise"], 1), t20=None if np.isnan(b["t20"]) else round(b["t20"], 3),
+                        t30=None if np.isnan(b["t30"]) else round(b["t30"], 3), c50=round(b["c50"], 2), c80=round(b["c80"], 2)) for b in v["bands"]],
         )
-        # wykres EDC broadband dla najlepszego
-        t, edc = schroeder_edc(ir, fs)
-        fig, ax = plt.subplots(figsize=(8, 4))
-        ax.plot(t, edc, lw=1.2)
-        ax.set_xlim(0, min(2.0, t[-1]))
-        ax.set_ylim(-70, 5)
-        ax.set_xlabel("t [s]")
-        ax.set_ylabel("EDC [dB]")
-        ax.set_title(f"EDC szerokopasmowa – pomiar {num} ({level} dB), SNR≈{snr:.0f} dB")
-        ax.grid(alpha=0.3)
-        fig.tight_layout()
-        fig.savefig(FIG / f"rt_edc_{num}.png", dpi=140)
-        plt.close(fig)
+        for n, v in rt.items()
+    }
 
-    # RT bands for best measurement
-    best = max(rt_summary, key=lambda r: (r["reliable"], r["snr"]))
-    fig, ax = plt.subplots(figsize=(8, 4.2))
-    ax.bar(np.arange(len(best["centers"])), best["rt20_bands"], color="#457b9d", edgecolor="k")
-    ax.set_xticks(np.arange(len(best["centers"])))
-    ax.set_xticklabels([str(int(c)) for c in best["centers"]])
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    x = np.arange(len(BANDS))
+    wd = 0.2
+    for k, (num, c) in enumerate(zip(RT_FILES, ("#adb5bd", "#8ecae6", "#219ebc", "#023047"))):
+        vals = [b["t20"] for b in rt[num]["bands"]]
+        ax.bar(x + (k - 1.5) * wd, vals, wd, color=c, edgecolor="k", lw=0.4, label=f"{RT_FILES[num]} dB (plik {num})")
+    ax.set_xticks(x)
+    ax.set_xticklabels([str(int(b)) for b in BANDS])
     ax.set_xlabel("Pasmo oktawowe [Hz]")
-    ax.set_ylabel("RT20 [s]")
-    ax.set_title(f"RT20 w pasmach – pomiar {best['num']} ({best['level']} dB)")
-    ax.grid(axis="y", alpha=0.3)
-    fig.tight_layout()
-    fig.savefig(FIG / "rt20_bands.png", dpi=150)
-    plt.close(fig)
+    ax.set_ylabel("T20 [s]")
+    ax.legend(fontsize=8)
+    save(fig, "rt_t20_pasma.png")
 
-    # --- T&S ---
-    sini = {}
-    for num in (100, 200, 300, 400):
-        f, z = read_sini(DATA / f"TDLab5 {num}.Sini")
-        sini[num] = (f, z)
-        p = ts_params(f, z)
-        plot_z(f, z, f"Impedancja – TDLab5 {num}.Sini (Fs≈{p['Fs']:.1f} Hz)", FIG / f"z_{num}.png", p["Fs"])
+    fig, axs = plt.subplots(1, 2, figsize=(10, 4.2), sharey=True)
+    for ax, num in zip(axs, (1300, 1600)):
+        for b, c in zip(rt[num]["bands"], plt.cm.viridis(np.linspace(0, 0.9, len(BANDS)))):
+            if b["fc"] in (250, 1000, 4000):
+                ax.plot(b["t"], b["edc"], color=c, lw=1.2, label=f"{int(b['fc'])} Hz")
+        ax.set_xlim(0, 1.2)
+        ax.set_ylim(-60, 2)
+        ax.axhspan(-25, -5, color="#ffd166", alpha=0.25)
+        ax.set_title(f"{rt[num]['level']} dB SPL (plik {num})", fontsize=9)
+        ax.set_xlabel("Czas [s]")
+        ax.legend(fontsize=8)
+    axs[0].set_ylabel("Krzywa zaniku Schroedera [dB]")
+    save(fig, "rt_edc.png")
 
-    # Identyfikacja: 100/200 = GDS-17, 300/400 = GDN-25
-    gds_free = ts_params(*sini[100])
-    gds_mass = ts_params(*sini[200])
-    gdn_free = ts_params(*sini[300])
-    gdn_mass = ts_params(*sini[400])
-    # Sd katalogowe
-    Sd_gds, Sd_gdn = 0.0129, 0.0299
-    gds_extra = mms_vas_from_delta(gds_free["Fs"], gds_mass["Fs"], 12.5, Sd_gds)
-    gdn_extra = mms_vas_from_delta(gdn_free["Fs"], gdn_mass["Fs"], 25.0, Sd_gdn)
+    sini = {n: read_sini(DATA / f"TDLab5 {n}.Sini") for n in (100, 200, 300, 400)}
+    fits = {n: fit_ts(*sini[n]) for n in sini}
+    summary["ts_fits"] = {n: {k: round(float(v), 4) for k, v in d.items()} for n, d in fits.items()}
+    ts = {}
+    for key, free, mass, dm in (("GDS", 100, 200, 12.5), ("GDN", 300, 400, 25.0)):
+        p = fits[free]
+        dmr = delta_mass(p["Fs"], fits[mass]["Fs"], dm, p["Re"], p["Qes"], CAT[key]["Sd"])
+        ts[key] = dict(Fs=p["Fs"], Fs_mass=fits[mass]["Fs"], shift=1 - fits[mass]["Fs"] / p["Fs"], Re=p["Re"], Le=p["Le"], Zmax=p["Zmax"],
+                       Qms=p["Qms"], Qes=p["Qes"], Qts=p["Qts"], **dmr)
+    summary["ts"] = {k: {kk: round(float(vv), 4) for kk, vv in v.items()} for k, v in ts.items()}
 
-    def ts_table(title, measured, catalog, extra, madd_lab):
-        rows = [
-            ("Fs [Hz]", measured["Fs"], catalog["Fs"]),
-            ("Fs + masa [Hz]", None, catalog["Fs_m"]),
-            ("Zmax [Ω]", measured["Zmax"], catalog["Zmax"]),
-            ("Re [Ω]", measured["Re"], catalog["Re"]),
-            ("Qms", measured["Qms"], catalog["Qms"]),
-            ("Qes", measured["Qes"], catalog["Qes"]),
-            ("Qts", measured["Qts"], catalog["Qts"]),
-            ("Mms [g]", extra.get("Mms"), catalog["Mms"]),
-            ("Cms [mm/N]", extra.get("Cms"), None),
-            ("Vas [l]", extra.get("Vas"), catalog["Vas"]),
-        ]
-        # Fs+masa z pomiaru
-        html = f"<h4>{title}</h4><p>Masa dodana w lab.: {madd_lab:g} g (katalog: {catalog['M_add']:g} g)</p>"
-        html += "<table><thead><tr><th>Parametr</th><th>Pomiar</th><th>Katalog</th><th>Δ</th></tr></thead><tbody>"
-        # wstaw Fs masy z odpowiedniego pomiaru
-        for name, meas, cat in rows:
-            if name.startswith("Fs +"):
-                # wypełniane osobno
-                continue
-            m_s = "—" if meas is None or (isinstance(meas, float) and np.isnan(meas)) else f"{meas:.3g}"
-            c_s = "—" if cat is None else f"{cat:.3g}"
-            if meas is not None and cat is not None and np.isfinite(meas):
-                dlt = f"{(meas - cat):+.3g}"
-            else:
-                dlt = "—"
-            html += f"<tr><td>{name}</td><td>{m_s}</td><td>{c_s}</td><td>{dlt}</td></tr>"
-        html += "</tbody></table>"
-        return html
+    fig, axs = plt.subplots(1, 2, figsize=(11, 4.3))
+    for ax, (key, free, mass, name) in zip(axs, (("GDS", 100, 200, "STX GDS-17-80-4 (pliki 100 i 200)"), ("GDN", 300, 400, "STX GDN-25-100-8 (pliki 300 i 400)"))):
+        for n, c, lab in ((free, "#1d3557", "bez masy"), (mass, "#e76f51", "z masą")):
+            f, z = sini[n]
+            ax.semilogx(f, np.abs(z), color=c, lw=1.4, label=f"{lab}, Fs = {fits[n]['Fs']:.1f} Hz".replace(".", ","))
+            fm = np.geomspace(fits[n]["Fs"] / 4, fits[n]["Fs"] * 5, 300)
+            ax.semilogx(fm, np.abs(z_model([fits[n][k] for k in ("Re", "Le", "Res", "Fs", "Qms")], fm)), color=c, lw=0.8, ls="--")
+        ax.set_xlim(10, 2000)
+        zf, zz = sini[free]
+        ax.set_ylim(0, 1.15 * np.abs(zz[zf < 2000]).max())
+        ax.set_title(name, fontsize=9)
+        ax.set_xlabel("Częstotliwość [Hz]")
+        ax.set_ylabel("|Z| [Ω]")
+        ax.legend(fontsize=8)
+    save(fig, "z_impedancja.png")
 
-    # sens table html
-    sens_html = "<table><thead><tr><th>Plik</th><th>Metoda</th><th>Odległość</th><th>Poziom gen.</th><th>Śr. SPL 200–5kHz</th></tr></thead><tbody>"
-    for num, method, dist, level, spl in sens_rows:
-        sens_html += f"<tr><td>TDLab5 {num}.mls</td><td>{method}</td><td>{dist} cm</td><td>{level} dB</td><td>{spl:.1f} dB</td></tr>"
-    sens_html += "</tbody></table>"
-
-    rt_html = "<table><thead><tr><th>Plik</th><th>Poziom</th><th>SNR≈</th><th>RT20</th><th>RT30</th><th>C50</th><th>C80</th><th>STI≈</th><th>Wiarygodny?</th></tr></thead><tbody>"
-    for r in rt_summary:
-        def fmt(x, u=""):
-            return "—" if x is None or (isinstance(x, float) and not np.isfinite(x)) else f"{x:.2f}{u}"
-
-        rt_html += (
-            f"<tr><td>TDLab5 {r['num']}.mls</td><td>{r['level']} dB</td><td>{r['snr']:.0f} dB</td>"
-            f"<td>{fmt(r['rt20'],' s')}</td><td>{fmt(r['rt30'],' s')}</td>"
-            f"<td>{fmt(r['c50'],' dB')}</td><td>{fmt(r['c80'],' dB')}</td>"
-            f"<td>{fmt(r['sti'])}</td><td>{'tak' if r['reliable'] else 'nie/wątpliwy'}</td></tr>"
-        )
-    rt_html += "</tbody></table>"
-
-    # porównanie Fs masy w tabelach
-    gds_html = ts_table("GDS-17-80-4-SE (pliki 100 = swobodny, 200 = +masa)", gds_free, CAT_GDS, gds_extra, 12.5)
-    gds_html = gds_html.replace(
-        "</tbody></table>",
-        f"<tr><td>Fs + masa [Hz]</td><td>{gds_mass['Fs']:.2f}</td><td>{CAT_GDS['Fs_m']:.2f}</td>"
-        f"<td>{gds_mass['Fs']-CAT_GDS['Fs_m']:+.2f}</td></tr></tbody></table>",
-    )
-    gdn_html = ts_table("GDN-25-100-8-SC (pliki 300 = swobodny, 400 = +masa)", gdn_free, CAT_GDN, gdn_extra, 25.0)
-    gdn_html = gdn_html.replace(
-        "</tbody></table>",
-        f"<tr><td>Fs + masa [Hz]</td><td>{gdn_mass['Fs']:.2f}</td><td>{CAT_GDN['Fs_m']:.2f}</td>"
-        f"<td>{gdn_mass['Fs']-CAT_GDN['Fs_m']:+.2f}</td></tr></tbody></table>",
-    )
-
-    # średni SPL przy 1 m / 80 dB do komentarza
-    spl_1m = [s for s in sens_rows if s[2] == 100 and s[3] == 80]
-    spl_1m_mean = float(np.mean([s[4] for s in spl_1m])) if spl_1m else float("nan")
-
-    html = f"""<!DOCTYPE html>
-<html lang="pl">
-<head>
-<meta charset="utf-8"/>
-<title>Sprawozdanie – Laboratorium 5 TD</title>
-<style>
-body {{ font-family: "Liberation Serif", "Times New Roman", serif; max-width: 960px; margin: 2rem auto; line-height: 1.45; color: #111; }}
-h1,h2,h3,h4 {{ font-family: "Liberation Sans", Arial, sans-serif; }}
-table {{ border-collapse: collapse; width: 100%; margin: 0.7rem 0 1.2rem; font-size: 0.9rem; }}
-th, td {{ border: 1px solid #444; padding: 0.25rem 0.4rem; text-align: center; }}
-th {{ background: #e9ecef; }}
-img {{ max-width: 100%; height: auto; border: 1px solid #ccc; margin: 0.4rem 0 1rem; }}
-.note {{ background: #f8f9fa; border-left: 3px solid #2a6f97; padding: 0.6rem 0.9rem; }}
-@media print {{ body {{ margin: 1cm; }} }}
-</style>
-</head>
-<body>
-<h1>Laboratorium Techniki Dźwiękowej – Lab 5</h1>
-<p><b>Temat:</b> Badanie właściwości przetworników elektroakustycznych (wersja zdalna)</p>
-<p>Politechnika Warszawska · Zakład Elektroakustyki · opracowanie: 13.12.2026</p>
-
-<h2>1. Cel i zakres</h2>
-<p>Na podstawie surowych wyników CLIO (MLS / LogChirp / Sinusoidal) wyznaczono:
-charakterystyki skuteczności monitora JBL&nbsp;4208, parametry pogłosowe pomieszczenia
-oraz parametry Thiele&amp;Small głośników STX GDS-17 i GDN-25. Wyniki porównano z danymi katalogowymi.</p>
-<p class="note">Tło akustyczne wg opisu: 50&nbsp;dB&nbsp;SPL. Analiza wykonana poza CLIO (parsowanie binarnych .mls/.Sini
-zgodnie z Application Note Audiomatica), z odtworzeniem okien czasowych i estymacją RT/C/STI.</p>
-
-<h2>2. Charakterystyka skuteczności – JBL Monitor 4208</h2>
-<p><b>Dane katalogowe:</b> {JBL['name']}: pasmo {JBL['fr']}, zakres −10&nbsp;dB: {JBL['fr10']},
-czułość {JBL['sens']}, impedancja {JBL['Z']}, podział {JBL['xo']}.</p>
-<p>Pomiary: sekwencje 64k, 3 uśrednienia; mikrofon i głośnik na wys. 100&nbsp;cm; odległości 50 / 100 / 150&nbsp;cm;
-poziomy generatora 70 i 80&nbsp;dB; metody MLS oraz LogChirp.</p>
-
-<h3>2.1. Zestawienie średnich poziomów</h3>
-{sens_html}
-<p>Przy odległości 1&nbsp;m i poziomie generatora 80&nbsp;dB średni SPL w paśmie 200&nbsp;Hz–5&nbsp;kHz wynosi ok.
-<b>{spl_1m_mean:.1f}&nbsp;dB</b>. Katalogowa czułość 89&nbsp;dB/1&nbsp;W/1&nbsp;m dotyczy innego punktu odniesienia
-(1&nbsp;W @ 8&nbsp;Ω), więc bezpośrednie porównanie bezwzględne wymaga znajomości napięcia na zaciskach –
-w sprawozdaniu porównujemy kształt charakterystyki i trendy przy zmianie warunków.</p>
-
-<h3>2.2. Wpływ odległości mikrofonu</h3>
-<img src="figury/jbl_odleglosc.png" alt="wpływ odległości"/>
-<p>Wraz ze wzrostem odległości (50→150&nbsp;cm) spada poziom fali bezpośredniej (~6&nbsp;dB przy podwojeniu
-odległości w polu swobodnym), a rośnie udział odbić pomieszczenia – charakterystyka staje się
-bardziej „pofalowana”. Bliski pomiar (50&nbsp;cm) jest bliższy warunkom near-field, ale może być
-bardziej wrażliwy na geometrię (oś, dyfrakcja).</p>
-
-<h3>2.3. MLS vs LogChirp</h3>
-<img src="figury/jbl_mls_vs_chirp.png" alt="MLS vs LogChirp"/>
-<p>Obie metody dają zbliżony zarys charakterystyki. Różnice lokalne wynikają m.in. z innego
-stosunku sygnał/szum, wrażliwości na nieliniowości oraz sposobu estymacji odpowiedzi impulsowej.
-Dla liniowego DUT w dobrym SNR krzywe powinny się pokrywać w zakresie średnich częstotliwości.</p>
-
-<h3>2.4. Wpływ poziomu sygnału</h3>
-<img src="figury/jbl_poziom.png" alt="poziom"/>
-<p>Przy 70&nbsp;dB SNR względem tła 50&nbsp;dB jest mniejszy niż przy 80&nbsp;dB – widać większy wpływ szumu
-na krańcach pasma. Wyższy poziom poprawia dynamikę pomiaru, o ile nie wchodzimy w silne
-zniekształcenia głośnika/wzmacniacza.</p>
-
-<h3>2.5. Wpływ okna czasowego (wyodrębnienie fali bezpośredniej)</h3>
-<img src="figury/jbl_ir.png" alt="IR"/>
-<img src="figury/jbl_okno.png" alt="okno"/>
-<p>Zbyt długie okno wciąga odbicia → grzebień interferencyjny na FR. Zbyt krótkie zawęża
-rozdzielczość niskich częstotliwości (Δf≈1/T). Poprawne wycięcie fali bezpośredniej jest
-kluczowe przy pomiarach w pomieszczeniu niebezechowym.</p>
-
-<p><b>Porównanie z katalogiem:</b> JBL deklaruje względnie płaskie pasmo od ok. 60&nbsp;Hz (±2&nbsp;dB)
-i podział ok. 2,6&nbsp;kHz. W pomiarach laboratoryjnych kształt zależy od odległości i okna; w near-field
-można oczekiwać podniesionego basu (efekt bliskości) oraz śladu podziału LF/HF. Bezwzględny
-poziom nie jest tożsamy z katalogową czułością bez kalibracji napięciowej.</p>
-
-<h2>3. Czas pogłosu pomieszczenia</h2>
-<p>Pomiary MLS 128k, 3 uśrednienia, poziomy 60–90&nbsp;dB. Tło 50&nbsp;dB SPL ⇒ przy 60&nbsp;dB dynamika
-zaniku jest niewystarczająca do wiarygodnego RT30 (a często i RT20).</p>
-{rt_html}
-<img src="figury/rt_edc_{best['num']}.png" alt="EDC"/>
-<img src="figury/rt20_bands.png" alt="RT20 bands"/>
-<p><b>Wiarygodność:</b> za użyteczne uznano pomiary o wysokim SNR i EDC spadającym poniżej −25&nbsp;dB
-z dobrym dopasowaniem liniowym. Najpewniejszy jest pomiar przy <b>{best['level']}&nbsp;dB</b>
-(plik TDLab5 {best['num']}.mls): RT20≈{best['rt20']:.2f}&nbsp;s, C50≈{best['c50']:.1f}&nbsp;dB,
-C80≈{best['c80']:.1f}&nbsp;dB, STI≈{best['sti']:.2f} (STI oszacowany heurystycznie z C50).</p>
-<p><b>Ocena pomieszczenia:</b> RT20 rzędu {best['rt20']:.2f}&nbsp;s w laboratorium pomiarowym jest
-umiarkowany. Dodatnie C50/C80 wskazują na przewagę energii wczesnej nad późną – korzystne
-dla zrozumiałości mowy. STI≈{best['sti']:.2f} odpowiada orientacyjnie jakości
-{"dobrej" if best['sti']>=0.6 else "zadowalającej" if best['sti']>=0.45 else "słabej"}
-dla komunikacji verbalnej. Pomiary przy 60–70&nbsp;dB są obciążone tłem i nie powinny być podstawą
-ostatecznych wniosków.</p>
-
-<h2>4. Parametry Thiele &amp; Small</h2>
-<p>Identyfikacja plików .Sini (na podstawie Fs i Zmax vs katalog):</p>
-<ul>
-<li><b>100</b> – GDS-17 swobodny, <b>200</b> – GDS-17 + 12,5&nbsp;g</li>
-<li><b>300</b> – GDN-25 swobodny, <b>400</b> – GDN-25 + 25&nbsp;g</li>
-</ul>
-<img src="figury/z_100.png" alt="Z 100"/>
-<img src="figury/z_200.png" alt="Z 200"/>
-<img src="figury/z_300.png" alt="Z 300"/>
-<img src="figury/z_400.png" alt="Z 400"/>
-{gds_html}
-{gdn_html}
-<p><b>Komentarz:</b> Kierunek zmian Fs po dodaniu masy jest poprawny (Fs maleje). Różnice względem
-katalogu wynikają m.in. z innej masy dodanej (12,5&nbsp;g vs 10&nbsp;g; 25&nbsp;g vs 20&nbsp;g), tolerancji produkcyjnej,
-warunków pomiaru (napięcie, temperatura, sposób mocowania masy) oraz dyskretyzacji punktów
-sinusoidy. Qts i Vas są najbardziej wrażliwe na dokładność Re, Zmax oraz f1/f2 – przy płaskim
-wierzchołku rezonansu niepewność rośnie. Pomiary uznano za <b>użyteczne jakościowo</b>; ilościowo
-najstabilniejsze są Fs i Zmax.</p>
-
-<h2>5. Wnioski</h2>
-<ul>
-<li>Charakterystyka JBL 4208 silnie zależy od odległości i okna IR; MLS i LogChirp dają spójny obraz przy dobrym SNR.</li>
-<li>Do RT/C/STI należy używać pomiarów o najwyższym poziomie (najlepiej 90&nbsp;dB); niższe są zaburzone tłem 50&nbsp;dB.</li>
-<li>Parametry T&amp;S obu STX są zgodne jakościowo z katalogiem; różnice ilościowe są oczekiwane przy innej masie ΔM.</li>
-</ul>
-
-<h2>6. Załączniki</h2>
-<ul>
-<li>Surowce: katalog <code>TD Lab 5 zdalne/</code> (.mls, .Sini)</li>
-<li>Opis warunków: <code>TD_lab_5_zdalnie_wyniki.pdf</code></li>
-<li>Karty katalogowe STX / JBL w folderze materiałów</li>
-<li>Wykresy: <code>figury/</code></li>
-</ul>
-</body>
-</html>
-"""
-    (OUT / "Sprawozdanie_Lab5.html").write_text(html, encoding="utf-8")
-    print("Zapisano:", OUT / "Sprawozdanie_Lab5.html")
-    print("Best RT:", best)
+    print(json.dumps(summary, indent=1, ensure_ascii=False))
 
 
 if __name__ == "__main__":

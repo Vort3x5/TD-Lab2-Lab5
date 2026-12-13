@@ -17,9 +17,11 @@ Sprawozdania i materiały z laboratorium TD (Politechnika Warszawska, Zakład El
 
 ## Skrypty analizy
 
-```bash
-nix-shell -p python3Packages.numpy python3Packages.matplotlib python3Packages.scipy --run \
-  'python3 scripts/lab2_analiza.py && python3 scripts/lab5_analiza.py'
-```
+Skrypty generują wykresy do katalogów `figury/` i wypisują wyliczone wartości.
 
-Uwaga: skrypt Lab 5 oczekuje rozpakowanych plików `.mls`/`.Sini` w `/tmp/lab5wyniki/TD Lab 5 zdalne` (z `Wyniki pomiarów/TD Lab 5 zdalne.zip`).
+```bash
+pip install numpy scipy matplotlib
+python3 scripts/lab2_analiza.py
+unzip "Laboratorium 5 - materiały/Wyniki pomiarów/TD Lab 5 zdalne.zip" -d /tmp/lab5wyniki
+python3 scripts/lab5_analiza.py "/tmp/lab5wyniki/TD Lab 5 zdalne"
+```

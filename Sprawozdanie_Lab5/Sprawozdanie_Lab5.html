@@ -44,29 +44,34 @@ i dopasowanie modelu impedancji. Poziom tła w pomieszczeniu podczas pomiarów w
 <p>Głośnik i mikrofon znajdowały się na wysokości 100&nbsp;cm nad podłogą, pomiary wykonano sekwencjami 64k
 z trzema uśrednieniami, w odległości 50, 100 i 150&nbsp;cm, przy poziomie 70 i 80&nbsp;dB&nbsp;SPL.
 Pomieszczenie nie jest bezechowe, więc żeby wyznaczyć charakterystykę samego głośnika, trzeba z odpowiedzi
-impulsowej wyciąć falę bezpośrednią, zanim dotrze do mikrofonu pierwsze odbicie. Najwcześniej przychodzi odbicie
-od podłogi. Jego opóźnienie względem fali bezpośredniej policzyłem z geometrii:
+impulsowej wyciąć odcinek zdominowany przez falę bezpośrednią, zanim do mikrofonu dojdą odbicia od granic
+sali. Za praktyczną granicę okna przyjąłem opóźnienie odbicia od podłogi z geometrii:
 Δt = (√(d² + (2h)²) − d)/c, gdzie h = 1&nbsp;m. Daje to 4,6&nbsp;ms dla d = 50&nbsp;cm, 3,6&nbsp;ms dla 100&nbsp;cm
-i 2,9&nbsp;ms dla 150&nbsp;cm. Na rys. 1 widać, że w okolicy tych chwil rzeczywiście pojawiają się pierwsze odbicia.
-Okno zaczyna się 1&nbsp;ms przed szczytem odpowiedzi, a kończy w chwili dotarcia odbicia.</p>
+i 2,9&nbsp;ms dla 150&nbsp;cm. To jest oszacowanie najwcześniejszego <i>odbicia pomieszczeniowego</i> od podłogi
+(przy założeniu, że ściany nie dają krótszej drogi). Wcześniejsze zafalowania IR — szczególnie przy 50&nbsp;cm,
+gdzie widać strukturę już ok. 1&nbsp;ms po szczycie — mogą pochodzić z dyfrakcji obudowy / pola bliskiego
+zestawu i wtedy należą do odpowiedzi DUT, a nie do sali. Na rys. 1 zaznaczyłem zarówno przewidywane
+dotarcie odbicia od podłogi, jak i lokalne maksima |h(t)| po fali bezpośredniej. Okno zaczyna się 1&nbsp;ms
+przed szczytem odpowiedzi (szukany w pierwszych 20&nbsp;ms), a kończy w chwili Δt.</p>
 
 <figure><img src="figury/jbl_ir.png" alt="Odpowiedzi impulsowe"/>
-<figcaption>Rys. 1. Początek odpowiedzi impulsowej (MLS, 80 dB) dla trzech odległości, z zaznaczonym oknem i chwilą dotarcia odbicia od podłogi</figcaption></figure>
+<figcaption>Rys. 1. Początek odpowiedzi impulsowej (MLS, 80 dB) dla trzech odległości: okno do Δt podłogi oraz lokalne maksima |h(t)| po fali bezpośredniej</figcaption></figure>
 
 <h3>2.1. Wyznaczona charakterystyka i porównanie z katalogiem</h3>
 <p>Charakterystykę z pomiaru MLS w odległości 1&nbsp;m (plik TDLab5 500) pokazuje rys. 2. Okno ma długość 4,6&nbsp;ms,
 więc rozdzielczość częstotliwościowa wynosi około 220&nbsp;Hz i poniżej tej częstotliwości wynik nie jest wiarygodny.
 Dolnej granicy pasma z katalogu (60&nbsp;Hz przy ±2&nbsp;dB, 38&nbsp;Hz przy −10&nbsp;dB) nie da się więc na podstawie tych pomiarów
 sprawdzić. Potrzebny byłby pomiar w komorze bezechowej albo pomiar w polu bliskim membrany.</p>
-<p>Producent podaje, że w zakresie 60&nbsp;Hz – 20&nbsp;kHz charakterystyka mieści się w ±2&nbsp;dB. W zmierzonym zakresie
-300&nbsp;Hz – 16&nbsp;kHz odchyłki względem średniego poziomu z pasma 1–2&nbsp;kHz wynoszą od −4,0&nbsp;dB (spadek przy ok. 2,1&nbsp;kHz)
-do +5,4&nbsp;dB (ok. 14&nbsp;kHz). Spadek przy 2&nbsp;kHz leży tuż poniżej częstotliwości podziału zwrotnicy (2,6&nbsp;kHz),
-czyli tam, gdzie sumują się głośnik nisko- i wysokotonowy. Powyżej ok. 6&nbsp;kHz charakterystyka łagodnie rośnie,
-przy wszystkich odległościach o podobną wartość (3,4–3,8&nbsp;dB w paśmie 8–16&nbsp;kHz względem 1–2&nbsp;kHz), więc
-nie jest to efekt ustawienia mikrofonu. Może to wynikać z egzemplarza i wieku zestawu (głośnik wysokotonowy
-z kopułką tytanową), ale też z tego, że nie znam charakterystyki mikrofonu i nie wiem, czy w CLIO była
-włączona jego korekcja. Rozbieżności z katalogiem są większe, niż wynikałoby z tolerancji ±2&nbsp;dB, ale ogólny
-kształt (dość płaska charakterystyka w średnicy, brak wyraźnych rezonansów) się zgadza.</p>
+<p>Producent podaje, że w warunkach katalogowych (pomiar odniesienia, zwykle komora / kalibracja) charakterystyka
+w zakresie 60&nbsp;Hz – 20&nbsp;kHz mieści się w ±2&nbsp;dB. Tego wymogu nie da się tu zweryfikować wprost: nie mam pomiaru
+bezechowego, napięcia na zaciskach ani pewności co do korekcji mikrofonu. Dla orientacji policzyłem odchyłki
+własnej krzywej (MLS, 1&nbsp;m, okno do Δt) względem średniej z pasma 1–2&nbsp;kHz. W zakresie 300&nbsp;Hz – 16&nbsp;kHz wynoszą
+one od −4,0&nbsp;dB (spadek przy ok. 2,1&nbsp;kHz) do +5,4&nbsp;dB (ok. 14&nbsp;kHz). To <i>nie</i> jest formalny test tolerancji
+katalogowej, tylko opis zmierzonego kształtu. Spadek przy 2&nbsp;kHz leży tuż poniżej częstotliwości podziału
+zwrotnicy (2,6&nbsp;kHz), czyli tam, gdzie sumują się głośnik nisko- i wysokotonowy. Powyżej ok. 6&nbsp;kHz charakterystyka
+łagodnie rośnie przy wszystkich odległościach o podobną wartość (3,4–3,8&nbsp;dB w paśmie 8–16&nbsp;kHz względem 1–2&nbsp;kHz),
+więc raczej nie wynika z samego ustawienia mikrofonu. Ogólny zarys (względnie płaska średnica, brak ostrych
+rezonansów) jest zgodny z oczekiwaniem dla monitora tej klasy.</p>
 <p>Bezwzględnej skuteczności (89&nbsp;dB&nbsp;SPL przy 2,83&nbsp;V w odległości 1&nbsp;m) nie da się porównać, bo w opisie
 pomiarów nie ma napięcia na zaciskach głośnika. Poziom pomiaru był podany jako poziom ciśnienia przy mikrofonie.</p>
 
@@ -93,15 +98,17 @@ zsumowane, a okno jest jeszcze na tyle długie, że daje rozsądną rozdzielczo�
 
 <h3>2.3. Wpływ sygnału pomiarowego: MLS i LogChirp</h3>
 <p>Pomiary MLS i LogChirp wykonane w tych samych warunkach dają praktycznie identyczny kształt charakterystyki (rys. 4).
-W paśmie 500&nbsp;Hz – 10&nbsp;kHz różnica między nimi jest stała i wynosi 2,96&nbsp;dB, a jej rozrzut to tylko 0,03–0,05&nbsp;dB.
-Tak samo jest przy 70 i 80&nbsp;dB i przy każdej odległości. Po przesunięciu krzywej LogChirp o 3&nbsp;dB obie się pokrywają.
-Różnica równa 3&nbsp;dB = 20&nbsp;log√2 wskazuje, że CLIO inaczej skaluje poziom dla obu sygnałów pobudzenia: sygnał MLS ma
-współczynnik szczytu równy 1, a sinusoida √2. Nie jest to różnica w samym głośniku. Zgodność kształtu wskazuje też,
-że zestaw przy tych poziomach pracuje liniowo. Zniekształcenia nieliniowe wpływają na wynik MLS inaczej niż na
-LogChirp (w MLS rozkładają się jako szum w całej odpowiedzi, w LogChirp przesuwają się przed odpowiedź liniową),
-więc przy znaczących zniekształceniach krzywe by się rozjechały.</p>
-<p>Przy okazji sprawdziłem pary pomiarów 80 i 70&nbsp;dB. Różnica poziomów wynosi 9,8–10,9&nbsp;dB, a kształt się nie zmienia.
-Przy 70&nbsp;dB odstęp od tła (50&nbsp;dB) jest nadal wystarczający i w charakterystyce nie widać dodatkowego szumu.</p>
+W paśmie 500&nbsp;Hz – 10&nbsp;kHz różnica między nimi jest prawie stała: LogChirp leży wyżej o ok. 2,95–2,98&nbsp;dB
+(rozrzut 0,04–0,07&nbsp;dB), niezależnie od odległości i od poziomu 70/80&nbsp;dB. Po przesunięciu krzywej LogChirp o 3&nbsp;dB
+obie się pokrywają. To wygląda na różnicę skalowania poziomu w CLIO między typami bodźca, a nie na właściwość
+głośnika. Często wiąże się ją z innym traktowaniem wartości skutecznej / szczytowej (dla przebiegu sinusoidalnego
+20&nbsp;log√2 ≈ 3&nbsp;dB), ale LogChirp nie jest tonem ustalonym, więc traktuję to jako hipotezę zgodną z obserwacją,
+a nie jako udowodniony mechanizm. Zgodność <i>kształtu</i> i tak wskazuje, że przy tych poziomach zestaw zachowuje
+się liniowo: nieliniowości inaczej psują MLS i LogChirp, więc przy dużych zniekształceniach krzywe by się rozjechały.</p>
+<p>Przy okazji sprawdziłem pary pomiarów 80 i 70&nbsp;dB. Różnica średnich poziomów wynosi ok. 9,8&nbsp;dB przy 100 i 150&nbsp;cm
+oraz ok. 10,9&nbsp;dB przy 50&nbsp;cm (zamiast dokładnie 10&nbsp;dB). Kształt się nie zmienia; przy 70&nbsp;dB odstęp od tła (50&nbsp;dB)
+jest nadal wystarczający i w charakterystyce nie widać dodatkowego szumu. Odchyłka przy 50&nbsp;cm może wynikać
+z ustawiania poziomu przy mikrofonie w polu bliskim albo z niewielkiej nieliniowości toru.</p>
 
 <figure><img src="figury/jbl_mls_vs_chirp.png" alt="MLS i LogChirp"/>
 <figcaption>Rys. 4. Porównanie MLS i LogChirp (100 cm, okno 4,6 ms)</figcaption></figure>
@@ -134,15 +141,15 @@ STI wyznaczyłem z odpowiedzi impulsowej metodą pośrednią (funkcja przenoszen
 </thead>
 <tbody>
 <tr><td class="l" colspan="8"><b>60 dB (TDLab5 1300)</b></td></tr>
-<tr><td class="l">szum [dB]</td><td>−24</td><td>−41</td><td>−41</td><td>−40</td><td>−42</td><td>−39</td><td>−30</td></tr>
+<tr><td class="l">szum [dB]</td><td>−23</td><td>−41</td><td>−41</td><td>−40</td><td>−42</td><td>−39</td><td>−30</td></tr>
 <tr><td class="l">T20 [s]</td><td>—</td><td>0,65</td><td>0,71</td><td>0,73</td><td>0,79</td><td>0,68</td><td>—</td></tr>
 <tr><td class="l">T30 [s]</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
 <tr><td class="l" colspan="8"><b>70 dB (TDLab5 1400)</b></td></tr>
-<tr><td class="l">szum [dB]</td><td>−31</td><td>−50</td><td>−49</td><td>−46</td><td>−43</td><td>−44</td><td>−38</td></tr>
+<tr><td class="l">szum [dB]</td><td>−31</td><td>−49</td><td>−49</td><td>−46</td><td>−43</td><td>−44</td><td>−38</td></tr>
 <tr><td class="l">T20 [s]</td><td>—</td><td>0,67</td><td>0,71</td><td>0,72</td><td>0,77</td><td>0,66</td><td>0,47</td></tr>
 <tr><td class="l">T30 [s]</td><td>—</td><td>0,57</td><td>0,74</td><td>0,77</td><td>—</td><td>—</td><td>—</td></tr>
 <tr><td class="l" colspan="8"><b>80 dB (TDLab5 1500)</b></td></tr>
-<tr><td class="l">szum [dB]</td><td>−42</td><td>−60</td><td>−59</td><td>−58</td><td>−56</td><td>−54</td><td>−49</td></tr>
+<tr><td class="l">szum [dB]</td><td>−42</td><td>−59</td><td>−59</td><td>−58</td><td>−56</td><td>−54</td><td>−49</td></tr>
 <tr><td class="l">T20 [s]</td><td>0,64</td><td>0,65</td><td>0,71</td><td>0,72</td><td>0,77</td><td>0,68</td><td>0,47</td></tr>
 <tr><td class="l">T30 [s]</td><td>—</td><td>0,56</td><td>0,74</td><td>0,77</td><td>0,76</td><td>0,67</td><td>0,50</td></tr>
 <tr><td class="l" colspan="8"><b>90 dB (TDLab5 1600)</b></td></tr>
@@ -220,7 +227,7 @@ Na tej podstawie policzyłem Cms, BL i Vas, przyjmując Sd z katalogu.</p>
 <tr><td class="l">Fs [Hz]</td><td>109,1</td><td>87,8</td><td>31,2</td><td>25,4</td></tr>
 <tr><td class="l">Fs z masą [Hz]</td><td>71,1 (12,5 g)</td><td>60,1 (10 g)</td><td>26,0 (25 g)</td><td>21,6 (20 g)</td></tr>
 <tr><td class="l">Re [Ω]</td><td>3,39</td><td>3,00</td><td>7,13</td><td>6,60</td></tr>
-<tr><td class="l">Zmax [Ω]</td><td>12,9</td><td>16,3</td><td>21,4</td><td>23,1</td></tr>
+<tr><td class="l">Zmax [Ω]</td><td>12,9</td><td>16,3</td><td>21,3</td><td>23,1</td></tr>
 <tr><td class="l">Qms</td><td>3,83</td><td>3,97</td><td>1,89</td><td>1,36</td></tr>
 <tr><td class="l">Qes</td><td>1,37</td><td>0,89</td><td>0,95</td><td>0,54</td></tr>
 <tr><td class="l">Qts</td><td>1,01</td><td>0,73</td><td>0,63</td><td>0,39</td></tr>
@@ -256,13 +263,14 @@ w okolicy 500–800&nbsp;Hz (rezonanse membrany). Leżą one jednak daleko od za
 Wartość Vas jest dodatkowo obarczona niepewnością Sd, które przyjąłem z katalogu, bo nie było go zmierzonego.</p>
 
 <h2>5. Wnioski</h2>
-<p>Pomiary charakterystyki głośnika w zwykłym pomieszczeniu mają sens tylko po wycięciu fali bezpośredniej.
-Długość okna zależy od geometrii (tu od odbicia od podłogi) i ogranicza wiarygodny zakres od dołu do ok. 200&nbsp;Hz.
-Za długie okno wprowadza zafalowania od odbić, za krótkie rozmywa charakterystykę. Najlepszą odległością pomiaru
-dla JBL 4208 okazało się ok. 1&nbsp;m. Przy 50&nbsp;cm przetworniki nie są jeszcze poprawnie zsumowane, a przy 150&nbsp;cm
-okno jest najkrótsze. Metody MLS i LogChirp dały ten sam kształt charakterystyki, z przesunięciem o 3&nbsp;dB
-wynikającym ze skalowania poziomu. Zmierzona charakterystyka ma zafalowania ok. −4/+5&nbsp;dB, czyli większe niż
-katalogowe ±2&nbsp;dB.</p>
+<p>Pomiary charakterystyki głośnika w zwykłym pomieszczeniu mają sens tylko po wycięciu odcinka zdominowanego
+przez falę bezpośrednią. Długość okna ograniczyłem geometrią odbicia od podłogi (z zastrzeżeniem wcześniejszej
+dyfrakcji DUT) i przez to wiarygodny zakres zaczyna się dopiero od ok. 200&nbsp;Hz. Za długie okno wprowadza
+zafalowania od odbić sali, za krótkie rozmywa charakterystykę. Najlepszą odległością pomiaru dla JBL 4208
+okazało się ok. 1&nbsp;m: przy 50&nbsp;cm przetworniki nie są jeszcze dobrze zsumowane, a przy 150&nbsp;cm okno jest najkrótsze.
+MLS i LogChirp dały ten sam kształt, z niemal stałym przesunięciem ok. 3&nbsp;dB (skalowanie bodźca w CLIO).
+Zmierzony kształt ma odchyłki rzędu −4/+5&nbsp;dB względem własnej średniej 1–2&nbsp;kHz; to orientacyjny opis,
+a nie bezpośredni dowód przekroczenia katalogowych ±2&nbsp;dB.</p>
 <p>Pomieszczenie laboratoryjne ma czas pogłosu ok. 0,72&nbsp;s, C50 ≈ 2&nbsp;dB i STI ≈ 0,69, co oznacza dobrą
 zrozumiałość mowy. Przy tle 50&nbsp;dB poziom pomiaru 60&nbsp;dB wystarcza tylko do T20 w średnich pasmach. Wiarygodne
 T30 we wszystkich pasmach dają dopiero pomiary 80 i 90&nbsp;dB.</p>

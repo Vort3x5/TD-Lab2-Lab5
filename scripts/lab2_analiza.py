@@ -86,8 +86,11 @@ def bars(key, title, ylabel, mean, std, n):
 
 
 def main():
-    for old in FIG.glob("*.png"):
-        old.unlink()
+    # Nie kasuj audiogram_oryginal.jpg ani innych niegenerowanych plików.
+    for name in ("audiogram.png", "mushra_bars.png", "tc_bars.png", "ext_bars.png"):
+        p = FIG / name
+        if p.exists():
+            p.unlink()
     audiogram()
     summary = {}
     for key, (fname, title, ylabel) in ASPECTS.items():

@@ -223,17 +223,54 @@ def main():
         old.unlink()
     summary = {}
 
+    def direct_peak(ir, fs, tmax=0.02):
+        """Szczyt fali bezpośredniej: tylko w pierwszych tmax sekund."""
+        n = min(len(ir), int(tmax * fs))
+        return int(np.argmax(np.abs(ir[:n])))
+
+    def local_peaks_after(ir, fs, pk, t_end, min_gap_ms=0.4, n_peaks=3):
+        """Lokalne maksima |h| po fali bezpośredniej, do t_end (np. chwilę po Δt podłogi)."""
+        gap = max(1, int(min_gap_ms * 1e-3 * fs))
+        a = pk + gap
+        b = min(len(ir), int(t_end * fs))
+        if b <= a + 2:
+            return []
+        env = np.abs(ir[a:b])
+        # proste maksima lokalne
+        idx = []
+        for i in range(1, len(env) - 1):
+            if env[i] >= env[i - 1] and env[i] > env[i + 1] and env[i] > 0.08 * env.max():
+                if not idx or i - idx[-1] >= gap:
+                    idx.append(i)
+                elif env[i] > env[idx[-1]]:
+                    idx[-1] = i
+        idx = sorted(idx, key=lambda i: -env[i])[:n_peaks]
+        return [a + i for i in sorted(idx)]
+
     meas = {}
     for num, (dist, lvl, meth) in SPEAKER_FILES.items():
         fs, ir = read_mls(DATA / f"TDLab5 {num}.mls")
-        pk = int(np.argmax(np.abs(ir)))
-        meas[num] = dict(dist=dist, lvl=lvl, meth=meth, fs=fs, ir=ir, pk=pk, t_pk=pk / fs, t_ref=pk / fs + floor_reflection_delay(dist / 100))
-    summary["jbl_times"] = {n: dict(t_pk=round(m["t_pk"] * 1e3, 2), t_ref=round(m["t_ref"] * 1e3, 2)) for n, m in meas.items()}
+        pk = direct_peak(ir, fs)
+        t_ref = pk / fs + floor_reflection_delay(dist / 100)
+        peaks = local_peaks_after(ir, fs, pk, t_ref + 0.004)
+        meas[num] = dict(
+            dist=dist, lvl=lvl, meth=meth, fs=fs, ir=ir, pk=pk,
+            t_pk=pk / fs, t_ref=t_ref,
+            peaks_ms=[p / fs * 1e3 for p in peaks],
+        )
+    summary["jbl_times"] = {
+        n: dict(
+            t_pk=round(m["t_pk"] * 1e3, 2),
+            t_ref=round(m["t_ref"] * 1e3, 2),
+            peaks_ms=[round(x, 2) for x in m["peaks_ms"]],
+        )
+        for n, m in meas.items()
+    }
 
     def gate_for(m):
         return m["t_pk"] - 0.001, m["t_ref"]
 
-    fig, axs = plt.subplots(3, 1, figsize=(9, 7), sharex=True)
+    fig, axs = plt.subplots(3, 1, figsize=(9, 7.2), sharex=True)
     for ax, num in zip(axs, (100, 500, 900)):
         m = meas[num]
         t = np.arange(len(m["ir"])) / m["fs"] * 1e3
@@ -241,10 +278,12 @@ def main():
         ax.plot(t[sel], m["ir"][sel], lw=0.8, color="#1d3557")
         a, b = gate_for(m)
         ax.axvspan(a * 1e3, b * 1e3, color="#90be6d", alpha=0.3, label=f"okno {1e3 * (b - a):.1f} ms".replace(".", ","))
-        ax.axvline(m["t_ref"] * 1e3, color="#e63946", ls="--", lw=1, label=f"odbicie od podłogi ({m['t_ref'] * 1e3:.1f} ms)")
+        ax.axvline(m["t_ref"] * 1e3, color="#e63946", ls="--", lw=1, label=f"Δt podłogi ({m['t_ref'] * 1e3:.1f} ms)")
+        for j, tpk in enumerate(m["peaks_ms"]):
+            ax.axvline(tpk, color="#457b9d", ls=":", lw=0.9, alpha=0.9, label="lokalne |h| max" if j == 0 else None)
         ax.set_ylabel("h(t) [Pa]")
         ax.set_title(f"{m['dist']} cm (plik {num})", fontsize=9)
-        ax.legend(fontsize=8, loc="upper right")
+        ax.legend(fontsize=7, loc="upper right")
     axs[-1].set_xlabel("Czas [ms]")
     save(fig, "jbl_ir.png")
 
@@ -262,7 +301,10 @@ def main():
     ax.semilogx(f[sel], sm[sel], color="#1d3557", lw=1.5, label="pomiar MLS, 100 cm, 80 dB SPL (okno na falę bezpośrednią)")
     ref_sel = (f >= 1000) & (f <= 2000)
     ref = sm[ref_sel].mean()
-    ax.fill_between([60, 20000], ref - 2, ref + 2, color="#a8dadc", alpha=0.35, label="±2 dB wokół średniej 1–2 kHz")
+    ax.fill_between(
+        [60, 20000], ref - 2, ref + 2, color="#a8dadc", alpha=0.35,
+        label="pasmo ±2 dB wokół śr. 1–2 kHz (orientacyjnie, nie test katalogu)",
+    )
     ax.axvspan(100, flo, color="0.85", alpha=0.6, label=f"poniżej ~{flo:.0f} Hz okno za krótkie")
     ax.axvline(2600, color="#e63946", ls=":", lw=1, label="podział 2,6 kHz (katalog)")
     ax.set_xlim(100, 20000)

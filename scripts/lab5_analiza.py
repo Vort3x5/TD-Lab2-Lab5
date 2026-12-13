@@ -224,19 +224,16 @@ def main():
     summary = {}
 
     def direct_peak(ir, fs, tmax=0.02):
-        """Szczyt fali bezpośredniej: tylko w pierwszych tmax sekund."""
         n = min(len(ir), int(tmax * fs))
         return int(np.argmax(np.abs(ir[:n])))
 
     def local_peaks_after(ir, fs, pk, t_end, min_gap_ms=0.4, n_peaks=3):
-        """Lokalne maksima |h| po fali bezpośredniej, do t_end (np. chwilę po Δt podłogi)."""
         gap = max(1, int(min_gap_ms * 1e-3 * fs))
         a = pk + gap
         b = min(len(ir), int(t_end * fs))
         if b <= a + 2:
             return []
         env = np.abs(ir[a:b])
-        # proste maksima lokalne
         idx = []
         for i in range(1, len(env) - 1):
             if env[i] >= env[i - 1] and env[i] > env[i + 1] and env[i] > 0.08 * env.max():
@@ -303,7 +300,7 @@ def main():
     ref = sm[ref_sel].mean()
     ax.fill_between(
         [60, 20000], ref - 2, ref + 2, color="#a8dadc", alpha=0.35,
-        label="pasmo ±2 dB wokół śr. 1–2 kHz (orientacyjnie, nie test katalogu)",
+        label="±2 dB wokół średniej 1–2 kHz",
     )
     ax.axvspan(100, flo, color="0.85", alpha=0.6, label=f"poniżej ~{flo:.0f} Hz okno za krótkie")
     ax.axvline(2600, color="#e63946", ls=":", lw=1, label="podział 2,6 kHz (katalog)")
@@ -361,7 +358,7 @@ def main():
         ax.legend(fontsize=8)
         ax.set_xlim(200, 20000)
         band = (fa >= 500) & (fa <= 10000)
-        d = sb[band] - sa[band]
+        d = dbb[band] - da[band]
         diffs[lvl] = dict(mean=round(float(d.mean()), 2), spread=round(float(np.std(d - d.mean())), 2))
     axs[1].set_xlabel("Częstotliwość [Hz]")
     save(fig, "jbl_mls_vs_chirp.png")

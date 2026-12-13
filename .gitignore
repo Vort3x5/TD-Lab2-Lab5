@@ -1,0 +1,11 @@
+# Duplikat paczki OneDrive (zawartość jest w Laboratorium 5 - materiały/)
+OneDrive_*.zip
+
+# Śmieci systemowe / edytory
+.DS_Store
+Thumbs.db
+*.swp
+__pycache__/
+*.pyc
+.venv/
+.env

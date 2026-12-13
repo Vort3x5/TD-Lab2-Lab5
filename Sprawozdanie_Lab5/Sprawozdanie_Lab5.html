@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"/>
+<title>Sprawozdanie – Laboratorium 5 TD</title>
+<style>
+body { font-family: "Liberation Serif", "Times New Roman", serif; max-width: 960px; margin: 2rem auto; line-height: 1.45; color: #111; }
+h1,h2,h3,h4 { font-family: "Liberation Sans", Arial, sans-serif; }
+table { border-collapse: collapse; width: 100%; margin: 0.7rem 0 1.2rem; font-size: 0.9rem; }
+th, td { border: 1px solid #444; padding: 0.25rem 0.4rem; text-align: center; }
+th { background: #e9ecef; }
+img { max-width: 100%; height: auto; border: 1px solid #ccc; margin: 0.4rem 0 1rem; }
+.note { background: #f8f9fa; border-left: 3px solid #2a6f97; padding: 0.6rem 0.9rem; }
+@media print { body { margin: 1cm; } }
+</style>
+</head>
+<body>
+<h1>Laboratorium Techniki Dźwiękowej – Lab 5</h1>
+<p><b>Temat:</b> Badanie właściwości przetworników elektroakustycznych (wersja zdalna)</p>
+<p>Politechnika Warszawska · Zakład Elektroakustyki · opracowanie: 13.12.2026</p>
+
+<h2>1. Cel i zakres</h2>
+<p>Na podstawie surowych wyników CLIO (MLS / LogChirp / Sinusoidal) wyznaczono:
+charakterystyki skuteczności monitora JBL&nbsp;4208, parametry pogłosowe pomieszczenia
+oraz parametry Thiele&amp;Small głośników STX GDS-17 i GDN-25. Wyniki porównano z danymi katalogowymi.</p>
+<p class="note">Tło akustyczne wg opisu: 50&nbsp;dB&nbsp;SPL. Analiza wykonana poza CLIO (parsowanie binarnych .mls/.Sini
+zgodnie z Application Note Audiomatica), z odtworzeniem okien czasowych i estymacją RT/C/STI.</p>
+
+<h2>2. Charakterystyka skuteczności – JBL Monitor 4208</h2>
+<p><b>Dane katalogowe:</b> JBL 4208: pasmo 60 Hz – 20 kHz (±2 dB), zakres −10&nbsp;dB: 38 Hz – 21 kHz (−10 dB),
+czułość 89 dB SPL / 1 W / 1 m, impedancja 8 Ω, podział 2.6 kHz.</p>
+<p>Pomiary: sekwencje 64k, 3 uśrednienia; mikrofon i głośnik na wys. 100&nbsp;cm; odległości 50 / 100 / 150&nbsp;cm;
+poziomy generatora 70 i 80&nbsp;dB; metody MLS oraz LogChirp.</p>
+
+<h3>2.1. Zestawienie średnich poziomów</h3>
+<table><thead><tr><th>Plik</th><th>Metoda</th><th>Odległość</th><th>Poziom gen.</th><th>Śr. SPL 200–5kHz</th></tr></thead><tbody><tr><td>TDLab5 100.mls</td><td>MLS</td><td>50 cm</td><td>80 dB</td><td>77.8 dB</td></tr><tr><td>TDLab5 200.mls</td><td>LogChirp</td><td>50 cm</td><td>80 dB</td><td>80.7 dB</td></tr><tr><td>TDLab5 300.mls</td><td>MLS</td><td>50 cm</td><td>70 dB</td><td>66.9 dB</td></tr><tr><td>TDLab5 400.mls</td><td>LogChirp</td><td>50 cm</td><td>70 dB</td><td>69.9 dB</td></tr><tr><td>TDLab5 500.mls</td><td>MLS</td><td>100 cm</td><td>80 dB</td><td>77.0 dB</td></tr><tr><td>TDLab5 600.mls</td><td>LogChirp</td><td>100 cm</td><td>80 dB</td><td>79.9 dB</td></tr><tr><td>TDLab5 700.mls</td><td>MLS</td><td>100 cm</td><td>70 dB</td><td>67.2 dB</td></tr><tr><td>TDLab5 800.mls</td><td>LogChirp</td><td>100 cm</td><td>70 dB</td><td>70.2 dB</td></tr><tr><td>TDLab5 900.mls</td><td>MLS</td><td>150 cm</td><td>80 dB</td><td>78.3 dB</td></tr><tr><td>TDLab5 1000.mls</td><td>LogChirp</td><td>150 cm</td><td>80 dB</td><td>81.3 dB</td></tr><tr><td>TDLab5 1100.mls</td><td>MLS</td><td>150 cm</td><td>70 dB</td><td>68.4 dB</td></tr><tr><td>TDLab5 1200.mls</td><td>LogChirp</td><td>150 cm</td><td>70 dB</td><td>71.3 dB</td></tr></tbody></table>
+<p>Przy odległości 1&nbsp;m i poziomie generatora 80&nbsp;dB średni SPL w paśmie 200&nbsp;Hz–5&nbsp;kHz wynosi ok.
+<b>78.4&nbsp;dB</b>. Katalogowa czułość 89&nbsp;dB/1&nbsp;W/1&nbsp;m dotyczy innego punktu odniesienia
+(1&nbsp;W @ 8&nbsp;Ω), więc bezpośrednie porównanie bezwzględne wymaga znajomości napięcia na zaciskach –
+w sprawozdaniu porównujemy kształt charakterystyki i trendy przy zmianie warunków.</p>
+
+<h3>2.2. Wpływ odległości mikrofonu</h3>
+<img src="figury/jbl_odleglosc.png" alt="wpływ odległości"/>
+<p>Wraz ze wzrostem odległości (50→150&nbsp;cm) spada poziom fali bezpośredniej (~6&nbsp;dB przy podwojeniu
+odległości w polu swobodnym), a rośnie udział odbić pomieszczenia – charakterystyka staje się
+bardziej „pofalowana”. Bliski pomiar (50&nbsp;cm) jest bliższy warunkom near-field, ale może być
+bardziej wrażliwy na geometrię (oś, dyfrakcja).</p>
+
+<h3>2.3. MLS vs LogChirp</h3>
+<img src="figury/jbl_mls_vs_chirp.png" alt="MLS vs LogChirp"/>
+<p>Obie metody dają zbliżony zarys charakterystyki. Różnice lokalne wynikają m.in. z innego
+stosunku sygnał/szum, wrażliwości na nieliniowości oraz sposobu estymacji odpowiedzi impulsowej.
+Dla liniowego DUT w dobrym SNR krzywe powinny się pokrywać w zakresie średnich częstotliwości.</p>
+
+<h3>2.4. Wpływ poziomu sygnału</h3>
+<img src="figury/jbl_poziom.png" alt="poziom"/>
+<p>Przy 70&nbsp;dB SNR względem tła 50&nbsp;dB jest mniejszy niż przy 80&nbsp;dB – widać większy wpływ szumu
+na krańcach pasma. Wyższy poziom poprawia dynamikę pomiaru, o ile nie wchodzimy w silne
+zniekształcenia głośnika/wzmacniacza.</p>
+
+<h3>2.5. Wpływ okna czasowego (wyodrębnienie fali bezpośredniej)</h3>
+<img src="figury/jbl_ir.png" alt="IR"/>
+<img src="figury/jbl_okno.png" alt="okno"/>
+<p>Zbyt długie okno wciąga odbicia → grzebień interferencyjny na FR. Zbyt krótkie zawęża
+rozdzielczość niskich częstotliwości (Δf≈1/T). Poprawne wycięcie fali bezpośredniej jest
+kluczowe przy pomiarach w pomieszczeniu niebezechowym.</p>
+
+<p><b>Porównanie z katalogiem:</b> JBL deklaruje względnie płaskie pasmo od ok. 60&nbsp;Hz (±2&nbsp;dB)
+i podział ok. 2,6&nbsp;kHz. W pomiarach laboratoryjnych kształt zależy od odległości i okna; w near-field
+można oczekiwać podniesionego basu (efekt bliskości) oraz śladu podziału LF/HF. Bezwzględny
+poziom nie jest tożsamy z katalogową czułością bez kalibracji napięciowej.</p>
+
+<h2>3. Czas pogłosu pomieszczenia</h2>
+<p>Pomiary MLS 128k, 3 uśrednienia, poziomy 60–90&nbsp;dB. Tło 50&nbsp;dB SPL ⇒ przy 60&nbsp;dB dynamika
+zaniku jest niewystarczająca do wiarygodnego RT30 (a często i RT20).</p>
+<table><thead><tr><th>Plik</th><th>Poziom</th><th>SNR≈</th><th>RT20</th><th>RT30</th><th>C50</th><th>C80</th><th>STI≈</th><th>Wiarygodny?</th></tr></thead><tbody><tr><td>TDLab5 1300.mls</td><td>60 dB</td><td>35 dB</td><td>—</td><td>—</td><td>2.04 dB</td><td>5.77 dB</td><td>0.54</td><td>nie/wątpliwy</td></tr><tr><td>TDLab5 1400.mls</td><td>70 dB</td><td>43 dB</td><td>0.77 s</td><td>—</td><td>2.71 dB</td><td>6.98 dB</td><td>0.55</td><td>tak</td></tr><tr><td>TDLab5 1500.mls</td><td>80 dB</td><td>54 dB</td><td>0.72 s</td><td>0.72 s</td><td>2.80 dB</td><td>7.30 dB</td><td>0.56</td><td>tak</td></tr><tr><td>TDLab5 1600.mls</td><td>90 dB</td><td>63 dB</td><td>0.67 s</td><td>0.72 s</td><td>2.80 dB</td><td>7.27 dB</td><td>0.56</td><td>tak</td></tr></tbody></table>
+<img src="figury/rt_edc_1600.png" alt="EDC"/>
+<img src="figury/rt20_bands.png" alt="RT20 bands"/>
+<p><b>Wiarygodność:</b> za użyteczne uznano pomiary o wysokim SNR i EDC spadającym poniżej −25&nbsp;dB
+z dobrym dopasowaniem liniowym. Najpewniejszy jest pomiar przy <b>90&nbsp;dB</b>
+(plik TDLab5 1600.mls): RT20≈0.67&nbsp;s, C50≈2.8&nbsp;dB,
+C80≈7.3&nbsp;dB, STI≈0.56 (STI oszacowany heurystycznie z C50).</p>
+<p><b>Ocena pomieszczenia:</b> RT20 rzędu 0.67&nbsp;s w laboratorium pomiarowym jest
+umiarkowany. Dodatnie C50/C80 wskazują na przewagę energii wczesnej nad późną – korzystne
+dla zrozumiałości mowy. STI≈0.56 odpowiada orientacyjnie jakości
+zadowalającej
+dla komunikacji verbalnej. Pomiary przy 60–70&nbsp;dB są obciążone tłem i nie powinny być podstawą
+ostatecznych wniosków.</p>
+
+<h2>4. Parametry Thiele &amp; Small</h2>
+<p>Identyfikacja plików .Sini (na podstawie Fs i Zmax vs katalog):</p>
+<ul>
+<li><b>100</b> – GDS-17 swobodny, <b>200</b> – GDS-17 + 12,5&nbsp;g</li>
+<li><b>300</b> – GDN-25 swobodny, <b>400</b> – GDN-25 + 25&nbsp;g</li>
+</ul>
+<img src="figury/z_100.png" alt="Z 100"/>
+<img src="figury/z_200.png" alt="Z 200"/>
+<img src="figury/z_300.png" alt="Z 300"/>
+<img src="figury/z_400.png" alt="Z 400"/>
+<h4>GDS-17-80-4-SE (pliki 100 = swobodny, 200 = +masa)</h4><p>Masa dodana w lab.: 12.5 g (katalog: 10 g)</p><table><thead><tr><th>Parametr</th><th>Pomiar</th><th>Katalog</th><th>Δ</th></tr></thead><tbody><tr><td>Fs [Hz]</td><td>106</td><td>87.8</td><td>+18.1</td></tr><tr><td>Zmax [Ω]</td><td>12.7</td><td>16.3</td><td>-3.66</td></tr><tr><td>Re [Ω]</td><td>3.55</td><td>3</td><td>+0.553</td></tr><tr><td>Qms</td><td>3.71</td><td>3.97</td><td>-0.261</td></tr><tr><td>Qes</td><td>1.45</td><td>0.894</td><td>+0.551</td></tr><tr><td>Qts</td><td>1.04</td><td>0.73</td><td>+0.31</td></tr><tr><td>Mms [g]</td><td>10.1</td><td>8.78</td><td>+1.31</td></tr><tr><td>Cms [mm/N]</td><td>0.224</td><td>—</td><td>—</td></tr><tr><td>Vas [l]</td><td>5.17</td><td>8.65</td><td>-3.48</td></tr><tr><td>Fs + masa [Hz]</td><td>70.79</td><td>60.06</td><td>+10.73</td></tr></tbody></table>
+<h4>GDN-25-100-8-SC (pliki 300 = swobodny, 400 = +masa)</h4><p>Masa dodana w lab.: 25 g (katalog: 20 g)</p><table><thead><tr><th>Parametr</th><th>Pomiar</th><th>Katalog</th><th>Δ</th></tr></thead><tbody><tr><td>Fs [Hz]</td><td>30.7</td><td>25.4</td><td>+5.34</td></tr><tr><td>Zmax [Ω]</td><td>21.2</td><td>23.1</td><td>-1.84</td></tr><tr><td>Re [Ω]</td><td>7.8</td><td>6.6</td><td>+1.2</td></tr><tr><td>Qms</td><td>1.98</td><td>1.36</td><td>+0.62</td></tr><tr><td>Qes</td><td>1.15</td><td>0.545</td><td>+0.605</td></tr><tr><td>Qts</td><td>0.727</td><td>0.389</td><td>+0.338</td></tr><tr><td>Mms [g]</td><td>60.6</td><td>52.9</td><td>+7.75</td></tr><tr><td>Cms [mm/N]</td><td>0.443</td><td>—</td><td>—</td></tr><tr><td>Vas [l]</td><td>55</td><td>92.6</td><td>-37.7</td></tr><tr><td>Fs + masa [Hz]</td><td>25.85</td><td>21.62</td><td>+4.23</td></tr></tbody></table>
+<p><b>Komentarz:</b> Kierunek zmian Fs po dodaniu masy jest poprawny (Fs maleje). Różnice względem
+katalogu wynikają m.in. z innej masy dodanej (12,5&nbsp;g vs 10&nbsp;g; 25&nbsp;g vs 20&nbsp;g), tolerancji produkcyjnej,
+warunków pomiaru (napięcie, temperatura, sposób mocowania masy) oraz dyskretyzacji punktów
+sinusoidy. Qts i Vas są najbardziej wrażliwe na dokładność Re, Zmax oraz f1/f2 – przy płaskim
+wierzchołku rezonansu niepewność rośnie. Pomiary uznano za <b>użyteczne jakościowo</b>; ilościowo
+najstabilniejsze są Fs i Zmax.</p>
+
+<h2>5. Wnioski</h2>
+<ul>
+<li>Charakterystyka JBL 4208 silnie zależy od odległości i okna IR; MLS i LogChirp dają spójny obraz przy dobrym SNR.</li>
+<li>Do RT/C/STI należy używać pomiarów o najwyższym poziomie (najlepiej 90&nbsp;dB); niższe są zaburzone tłem 50&nbsp;dB.</li>
+<li>Parametry T&amp;S obu STX są zgodne jakościowo z katalogiem; różnice ilościowe są oczekiwane przy innej masie ΔM.</li>
+</ul>
+
+<h2>6. Załączniki</h2>
+<ul>
+<li>Surowce: katalog <code>TD Lab 5 zdalne/</code> (.mls, .Sini)</li>
+<li>Opis warunków: <code>TD_lab_5_zdalnie_wyniki.pdf</code></li>
+<li>Karty katalogowe STX / JBL w folderze materiałów</li>
+<li>Wykresy: <code>figury/</code></li>
+</ul>
+</body>
+</html>
